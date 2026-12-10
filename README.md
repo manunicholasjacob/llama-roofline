@@ -310,7 +310,7 @@ bytes than the file, and the difference is format-dependent, so it changes which
 looks efficient.
 
 `run` keeps the older convention, the model's resident size as `llama-bench` reports it,
-because that is what the published fits this tool reproduces were computed with, and a
+because that is what the reported fits this tool reproduces were computed with, and a
 tool that quietly stops reproducing its own reference result is not worth much. Pass
 `--file-bytes` to `diagnose` if you want the two to agree.
 
@@ -499,7 +499,7 @@ If this tool is useful in something you publish or post, please cite it. See
 To cite this exact release, use `10.5281/zenodo.23341323`.
 
 The methodology comes from a study of LLM inference on a 2 GB Raspberry Pi 5 and an x86
-laptop, currently under review; the reproducibility artifact for that work is at
+laptop; the reproducibility artifact for that work is at
 [edge-llm-memory-wall](https://github.com/manunicholasjacob/edge-llm-memory-wall). The
 underlying DRAM-ceiling method follows the earlier memory-wall characterisation in the
 same line of work.
