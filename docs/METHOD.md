@@ -94,7 +94,7 @@ There are two conventions in this tool and the difference between them is not co
 **`run` uses the model's resident size.** It prefers `model_size` from llama-bench's own
 JSON and falls back to the file size on disk, summed across shards for a multi-part GGUF.
 The two differ by one or two percent, mostly GGUF metadata. This is the convention the
-published fits that this tool reproduces were computed with, and `run` keeps it so that
+reported fits that this tool reproduces were computed with, and `run` keeps it so that
 the reproduction keeps working. A tool that quietly stops reproducing its own reference
 result has lost the only correctness check it has.
 
@@ -111,7 +111,7 @@ newer command uses it, and `diagnose --file-bytes` switches back when you want t
 commands to agree.
 
 The tensor-table parse is checked against an external result rather than against itself.
-A published study parsed the per-tensor type maps of eight canonical Qwen2.5-0.5B
+A separate format study parsed the per-tensor type maps of eight canonical Qwen2.5-0.5B
 artifacts and reported their streamed sizes as 317, 330, 330, 332, 334, 374, 477 and
 501 MiB. This tool's parser, given the same eight files, returns every one of them to
 within 0.2%.
@@ -289,8 +289,8 @@ Four rules keep the advice honest:
 
 The analysis reimplements, in portable form, the decode-roofline methodology from a study
 of LLM inference on a 2 GB Raspberry Pi 5 and an x86 laptop. The tool reproduces that
-study's published fit exactly when handed its raw data: see
-`examples/rpi5-cortex-a76/convert_paper_data.py`, which converts the published
+study's reported fit exactly when handed its raw data: see
+`examples/rpi5-cortex-a76/convert_paper_data.py`, which converts the study's raw
 measurements and re-analyses them through this tool's own code path.
 
 All throughput numbers come from [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT),

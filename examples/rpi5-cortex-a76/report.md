@@ -29,7 +29,7 @@ Token generation is running at 77% of the memory bandwidth this machine can actu
 
 ## Caveats
 
-- converted data: measurements come from the published Raspberry Pi 5 study, not from a native llama-roofline run. Bytes-per-token uses the GGUF file size rather than llama-bench's model_size, so utilisation reads ~1-2% high. See convert_paper_data.py for the full provenance note.
+- converted data: measurements come from the Raspberry Pi 5 study this tool grew out of, not from a native llama-roofline run. Bytes-per-token uses the GGUF file size rather than llama-bench's model_size, so utilisation reads ~1-2% high. See convert_paper_data.py for the full provenance note.
 - bytes-per-token is taken as the model's resident size. That is exact for a dense transformer at short context and an overestimate once the KV cache grows large, or for MoE models.
 - The ceiling was supplied rather than measured by this tool, so every percentage here is only as good as that number.
 - Numbers are throughput only. Nothing here measures output quality.

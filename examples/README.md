@@ -39,7 +39,7 @@ native run (file size instead of `model_size` for bytes-per-token, an externally
 bandwidth ceiling) are recorded in the results JSON and printed in the report's caveats.
 
 The conversion is also a correctness check: handed the study's raw data, the tool
-recovers the published fit of 10.69 GB/s at R² = 0.980 over 7 points, exactly.
+recovers the study's reported fit of 10.69 GB/s at R² = 0.980 over 7 points, exactly.
 
 ## Reproducing these
 
@@ -47,7 +47,7 @@ recovers the published fit of 10.69 GB/s at R² = 0.980 over 7 points, exactly.
 # x86 example
 llama-roofline run --models /path/to/models --threads 1,4,8,14,20 --reps 3
 
-# Pi 5 example, from the published data
+# Pi 5 example, from the study's raw data
 cd examples/rpi5-cortex-a76
 python convert_paper_data.py /path/to/edge-llm/results
 ```
