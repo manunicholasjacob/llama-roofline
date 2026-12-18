@@ -1,4 +1,4 @@
-"""Convert the published Raspberry Pi 5 llama-bench data into a llama-roofline results file.
+"""Convert the Pi 5 study's raw llama-bench data into a llama-roofline results file.
 
 Provenance matters here, so read this before trusting the numbers in
 ``roofline.json`` next to this script.
@@ -99,7 +99,7 @@ def main():
     analysis = roofline.analyze(models, PEAK_BW_GBS)
     analysis["warnings"].insert(
         0,
-        "converted data: measurements come from the published Raspberry Pi 5 study, not "
+        "converted data: measurements come from the Raspberry Pi 5 study this tool grew out of, not "
         "from a native llama-roofline run. Bytes-per-token uses the GGUF file size rather "
         "than llama-bench's model_size, so utilisation reads ~1-2% high. See "
         "convert_paper_data.py for the full provenance note.",
@@ -109,7 +109,7 @@ def main():
         "schema_version": SCHEMA_VERSION,
         "tool_version": __version__,
         "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "provenance": "converted from published llama-bench data; see convert_paper_data.py",
+        "provenance": "converted from the source study's llama-bench data; see convert_paper_data.py",
         "system": {
             "os": "Linux", "os_release": "6.x (Raspberry Pi OS, 64-bit)",
             "machine": "aarch64", "cpu": "Raspberry Pi 5 (Broadcom BCM2712, Cortex-A76 @ 2.4 GHz)",

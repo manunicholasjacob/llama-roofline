@@ -2,7 +2,7 @@
   "schema_version": 1,
   "tool_version": "0.1.0",
   "generated_utc": "2026-08-07T14:02:58Z",
-  "provenance": "converted from published llama-bench data; see convert_paper_data.py",
+  "provenance": "converted from the source study's llama-bench data; see convert_paper_data.py",
   "system": {
     "os": "Linux",
     "os_release": "6.x (Raspberry Pi OS, 64-bit)",
@@ -277,7 +277,7 @@
     "peak_read_GBs": 13.98,
     "n_models_ok": 7,
     "warnings": [
-      "converted data: measurements come from the published Raspberry Pi 5 study, not from a native llama-roofline run. Bytes-per-token uses the GGUF file size rather than llama-bench's model_size, so utilisation reads ~1-2% high. See convert_paper_data.py for the full provenance note."
+      "converted data: measurements come from the Raspberry Pi 5 study this tool grew out of, not from a native llama-roofline run. Bytes-per-token uses the GGUF file size rather than llama-bench's model_size, so utilisation reads ~1-2% high. See convert_paper_data.py for the full provenance note."
     ],
     "fit": {
       "bw_eff_GBs": 10.691668654986728,
