@@ -21,115 +21,46 @@ bibliography: paper.bib
 
 # Summary
 
-When a large language model (LLM) runs on an ordinary computer, it produces text one token
-at a time, and for each token it reads every weight of the model from main memory. On most
-CPUs that reading, not the arithmetic, sets the speed. `llama-roofline` is a command-line
-tool and Python library that checks this on the user's own machine. It measures how fast
-the machine can read memory, benchmarks the user's own model files with the `llama-bench`
-program that ships with llama.cpp [@llamacpp], and fits the relation
-$\text{tokens/s} = BW_{\text{eff}} / \text{bytes per token}$ across those models. The
-result is a short report in plain language: whether generation is bandwidth-bound, how
-close it runs to the machine's ceiling, which thread count to use, and which quantization
-formats have been measured to help.
+When a large language model (LLM) runs on a typical computer, it generates text one token at a time. For each token, it reads the model's weights from main memory. On most CPUs, this memory traffic, rather than the arithmetic, determines generation speed. `llama-roofline` is a command-line tool and Python library that checks this behaviour on the user's own machine. It measures the machine's memory-read bandwidth, benchmarks the user's model files with `llama-bench`, which is included with llama.cpp [@llamacpp], and fits the relationship
+
+$$
+\text{tokens/s} = BW_{\text{eff}} / \text{bytes per token}
+$$
+
+across the tested models. It produces a short report explaining whether generation is bandwidth-bound, how close it comes to the machine's measured ceiling, which thread count to use, and which quantization formats have been measured to help.
 
 # Statement of need
 
-Throughput numbers for local LLM inference are easy to produce and hard to interpret. A
-user who sees a model generate a certain number of tokens per second on a laptop, a
-Raspberry Pi or a phone has no way to tell whether the hardware is being used well, or
-what change would make it faster. The roofline model [@williams2009roofline] answers that
-kind of question for numerical kernels by comparing achieved performance with a measured
-ceiling. For single-stream decode the comparison reduces to one ratio, because decode
-reads each weight once per token and reuses nothing [@pope2022scaling; @yuan2024llm].
+Local LLM throughput is easy to measure but difficult to interpret. If a model generates a particular number of tokens per second on a laptop, Raspberry Pi, or phone, the user cannot tell from that number alone whether the hardware is being used efficiently or what change might make generation faster. The roofline model [@williams2009roofline] addresses this kind of question for numerical kernels by comparing achieved performance with a measured hardware ceiling. For single-stream decode, the comparison reduces to one ratio: each token reads the model weights once and does not reuse them [@pope2022scaling; @yuan2024llm].
 
-`llama-roofline` makes that ratio measurable without special hardware access. It needs no
-performance counters, no root privileges and no compiled benchmark, so it runs the same
-way on Linux, macOS, Windows and single-board computers. Its intended users are
-researchers who report edge or CPU inference results and want a check that their numbers
-are physically plausible, and practitioners who want to know whether a faster CPU, more
-threads or a smaller quantization will help. The tool came out of a study of LLM decode on
-a 2 GB Raspberry Pi 5, and it reproduces that study's reported fit from the raw data
-shipped in the repository.
+`llama-roofline` makes this ratio measurable without requiring special hardware access. It does not need performance counters, root privileges, or a compiled benchmark, and it runs on Linux, macOS, Windows, and single-board computers. Its intended users include researchers reporting CPU or edge-inference results who want to check whether their numbers are physically plausible, as well as practitioners deciding whether a faster CPU, additional threads, or a smaller quantization format will help. The tool grew out of a study of LLM decoding on a 2 GB Raspberry Pi 5. It can reproduce the fit reported in that study using the raw data included in the repository.
 
 # State of the field
 
-Roofline analysis already has good tools, but they answer a different question.
-LIKWID [@treibig2010likwid] and the Empirical Roofline Toolkit [@lo2015roofline] measure
-machine ceilings and kernel performance with hardware counters or purpose-built kernels,
-and the cache-aware roofline [@ilic2014cache] refines the ceilings themselves. These tools
-target HPC kernels on systems where the analyst controls the software stack, and they do
-not know what a GGUF model file is or how llama.cpp spends a token. LLM-Viewer, released
-with a survey of LLM inference [@yuan2024llm], applies the roofline to LLMs analytically,
-from model shapes and hardware datasheet figures, so it predicts rather than measures.
-`llama-bench` itself reports throughput but no ceiling to compare it with, and
-STREAM [@mccalpin1995stream] reports a ceiling but knows nothing about models.
+Existing roofline tools are useful, but they address a different problem. LIKWID [@treibig2010likwid] and the Empirical Roofline Toolkit [@lo2015roofline] measure machine ceilings and kernel performance using hardware counters or purpose-built kernels. The cache-aware roofline [@ilic2014cache] further refines the ceilings. These tools are aimed at HPC kernels on systems where analysts control the software stack. They do not parse GGUF model files or account for how llama.cpp processes a token. LLM-Viewer, released alongside a survey of LLM inference [@yuan2024llm], applies roofline analysis to LLMs using model shapes and hardware datasheet values. It therefore predicts performance rather than measuring it. `llama-bench` reports throughput but does not provide a ceiling for comparison, while STREAM [@mccalpin1995stream] measures a ceiling without knowing anything about the model.
 
-The design question was whether to contribute this to one of those projects. The
-measurement needs three things none of them holds together: a portable bandwidth
-microbenchmark, a reader for the GGUF tensor table, and a driver for `llama-bench`.
-Adding GGUF parsing and an LLM report to an HPC counter tool, or a bandwidth benchmark to
-llama.cpp, would put each piece in a codebase whose users do not need it. A small separate
-package that depends on llama.cpp's own benchmark, and credits it, keeps every number
-traceable to the engine users already run.
+We considered whether this functionality should be added to one of those projects. The measurement requires three components to work together: a portable memory-bandwidth microbenchmark, a GGUF tensor-table reader, and a driver for `llama-bench`. Adding GGUF parsing and an LLM-specific report to an HPC counter tool, or adding a bandwidth benchmark to llama.cpp, would place each feature in a project whose existing users may not need it. A small standalone package that uses llama.cpp's own benchmark, while giving it credit, keeps every reported number traceable to the engine that users already run.
 
 # Software design
 
-The package is organised around the two sides of the roofline equation. The `membw`
-module measures the bandwidth ceiling with read-only NumPy [@harris2020numpy] kernels
-(`sum`, `max` and `dot`) over a thread pool. A copy kernel is reported but excluded,
-because write-allocate traffic would inflate it relative to decode, which only reads. The
-ceiling is therefore a lower bound, and the report says so whenever measured decode
-exceeds it instead of printing a utilisation above 100%. The module also keeps every
-repetition and samples the CPU time used by other processes, so a ceiling measured on a
-busy machine is flagged rather than trusted.
+The package follows the two sides of the roofline equation. The `membw` module measures the memory-bandwidth ceiling using read-only NumPy [@harris2020numpy] kernels (`sum`, `max`, and `dot`) running across a thread pool. It also reports a copy kernel, but excludes it from the ceiling because write-allocate traffic would make its result less representative of decode, which only reads. The resulting ceiling is therefore a lower bound. If measured decode exceeds it, the report explains this rather than displaying utilisation above 100%. The module retains every repetition and samples CPU time used by other processes, allowing it to flag a ceiling measured while the machine is busy.
 
-The `gguf` module is a standard-library reader for the GGUF format that parses the tensor
-table and computes the bytes decode actually streams per token: the repeating layers and
-the output head, but not the token embedding, of which decode reads a single row. It
-reads local files or remote ones through HTTP range requests, so a model on the Hugging
-Face Hub can be inspected without downloading its weights, and because it is pure
-standard library it also runs in the browser through Pyodide as a static inspector page.
-The `bench` module drives `llama-bench` and parses its JSON output; the `roofline` module
-fits throughput against inverse bytes per token by least squares through the origin,
-reports $R^2$, and excludes mixture-of-experts models, whose per-token traffic is not the
-file size.
+The `gguf` module reads the GGUF format using only the Python standard library. It parses the tensor table and calculates the bytes actually streamed per token during decode: the repeating layers and output head, but not the token-embedding table, from which decode reads only one row. The module supports local files and remote files accessed through HTTP range requests. This means a model hosted on the Hugging Face Hub can be inspected without downloading its weights. Because the reader uses only the standard library, it also runs in the browser through Pyodide as a static inspection page. The `bench` module runs `llama-bench` and parses its JSON output. The `roofline` module uses least squares through the origin to fit throughput against inverse bytes per token, reports $R^2$, and excludes mixture-of-experts models because their per-token traffic is not equal to the model file size.
 
-Two trade-offs shape the rest. The analysis core imports no third-party package: NumPy is
-used only to measure the ceiling and Matplotlib [@hunter2007matplotlib] only to draw the
-figure, and a CI job runs the tool with both absent. The quantization advisor
-(`llama-roofline advise`) answers from a shipped matrix of measurements on one Arm core,
-including perplexity, and on silicon it has no data for it declines to guess and offers to
-benchmark the user's files instead.
+Two further design decisions reflect a preference for results users can trust over broader but less reliable coverage. The analysis core has no third-party imports. NumPy is used only for measuring the bandwidth ceiling, and Matplotlib [@hunter2007matplotlib] only for plotting. A CI job also runs the tool with both packages absent. The quantization advisor (`llama-roofline advise`) uses a bundled measurement matrix from one Arm core, including perplexity results. On hardware for which it has no data, it does not guess; it offers to benchmark the user's own files instead.
 
 # Research impact statement
 
-The tool's first use was as the measurement path of the Raspberry Pi 5 study it came from,
-and the repository's examples show the same pipeline on an x86 laptop, where decode ran
-between 65% and 97% of the measured ceiling. Releases are archived on Zenodo with a
-concept DOI, the package is installable from PyPI, and the documentation site hosts the
-in-browser GGUF inspector. The test suite runs on Linux, macOS and Windows, on Python versions from 3.9 to 3.14.
+The tool was first used as the measurement pipeline for the Raspberry Pi 5 study from which it originated. Examples in the repository show the same workflow on an x86 laptop, where decode reached between 65% and 97% of the measured ceiling. Releases are archived on Zenodo under a concept DOI, the package can be installed from PyPI, and the documentation site includes the browser-based GGUF inspector. The test suite runs on Linux, macOS, and Windows, using Python 3.9, 3.12, 3.13, and 3.14.
 
-The near-term significance is as a reporting check. Papers and benchmark posts on CPU and
-edge LLM inference routinely publish tokens per second without the memory ceiling that
-explains them; a one-command measurement of both lets a reader see whether a reported
-result is bandwidth-bound and whether it is plausible for the hardware. The results
-gallery in the issue tracker exists to widen the advisor's evidence base beyond the one
-core it covers today.
+Its near-term value is as a reporting and validation tool. Research papers and benchmark posts on CPU and edge LLM inference often report tokens per second without giving the memory ceiling that helps explain the result. Measuring both with one command lets readers assess whether a result is bandwidth-bound and whether it is plausible for the hardware. The results gallery in the issue tracker is intended to broaden the evidence available to the advisor beyond the single Arm core covered by the current measurement matrix.
 
 # AI usage disclosure
 
-Generative AI was used in building this software and in drafting this paper. The author
-used Anthropic's Claude, through the Claude Code agent, between August and December 2026,
-to write and refactor code, write tests and documentation, and produce a first draft of
-this paper. The author designed the method, ran every measurement reported in the
-repository on his own hardware, and reviewed, edited and validated all AI-assisted code,
-tests, documentation and text before release. Every throughput and bandwidth figure in the
-documentation comes from a recorded run, and the test suite checks the analysis against a
-reproduction of a reported fit.
+Generative AI was used in developing this software and preparing the paper. From August through December 2026, the author used Anthropic's Claude through the Claude Code agent to write and refactor code, create tests and documentation, and prepare an initial paper draft. The author designed the method and ran every measurement reported in the repository on his own hardware. He also reviewed, edited, and validated all AI-assisted code, tests, documentation, and text before release. Every throughput and bandwidth figure in the documentation comes from a recorded run, and the test suite checks the analysis by reproducing a reported fit.
 
 # Acknowledgements
 
-All throughput measurements come from llama.cpp and its `llama-bench` tool; the author
-thanks its contributors. This work received no financial support.
+All throughput measurements were produced using llama.cpp and its `llama-bench` tool. The author thanks the contributors to those projects. This work received no financial support.
 
 # References
