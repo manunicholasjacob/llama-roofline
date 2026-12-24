@@ -31,11 +31,11 @@ _SEARCH_ROOTS = [
 
 
 class BenchError(RuntimeError):
-    pass
+    """Raised when llama-bench fails or its output cannot be parsed."""
 
 
 class BenchNotFound(BenchError):
-    pass
+    """Raised when no llama-bench binary can be located."""
 
 
 def find_llama_bench(explicit: Optional[str] = None) -> str:

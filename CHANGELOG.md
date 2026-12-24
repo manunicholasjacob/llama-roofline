@@ -41,6 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (PEP 639) instead of the deprecated table and classifier, which setuptools warned about
   on every build; the build now needs setuptools 77 or later.
 
+### Documentation
+- Every public function and class now has a docstring (22 were missing), so `help()` and
+  generated API docs cover the whole library surface.
+- README: a "Tests and getting help" section with the commands to run the suite and where
+  questions, bugs and contributions go.
+- `paper/paper.md` and `paper/paper.bib`: draft software paper for the Journal of Open
+  Source Software, with a workflow that builds the draft PDF when the paper changes.
+
 ## [0.2.3] - 2026-10-13
 
 ### Added

@@ -66,6 +66,11 @@ def _num(v):
 
 
 def load_matrix(path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Load the shipped format matrix CSV (or the one at ``path``) as a list of row dicts.
+
+    Numeric columns are converted to float (``None`` when blank) and ``threads`` to int.
+    Raises ``MatrixMissing`` if the file cannot be read or has no rows.
+    """
     path = path or MATRIX_PATH
     try:
         with open(path, newline="", encoding="utf-8") as f:
@@ -84,6 +89,7 @@ def load_matrix(path: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def cores(matrix: List[Dict[str, Any]]) -> List[str]:
+    """Return the CPU core names present in the matrix, in first-seen order."""
     seen = []
     for r in matrix:
         if r["core"] not in seen:
@@ -92,16 +98,22 @@ def cores(matrix: List[Dict[str, Any]]) -> List[str]:
 
 
 def scales(matrix: List[Dict[str, Any]], core: str) -> List[float]:
+    """Return the sorted model sizes (billions of parameters) measured on ``core``."""
     return sorted({r["params_b"] for r in matrix if r["core"] == core})
 
 
 def thread_counts(matrix: List[Dict[str, Any]], core: str, params_b: float) -> List[int]:
+    """Return the sorted thread counts measured on ``core`` at model size ``params_b``."""
     return sorted({r["threads"] for r in matrix
                    if r["core"] == core and r["params_b"] == params_b})
 
 
 def nearest_scale(matrix: List[Dict[str, Any]], core: str,
                   params_b: Optional[float]) -> float:
+    """Return the measured model size on ``core`` closest to ``params_b``.
+
+    With ``params_b`` of ``None`` the smallest measured size is returned.
+    """
     avail = scales(matrix, core)
     if params_b is None:
         return avail[0]
@@ -111,6 +123,7 @@ def nearest_scale(matrix: List[Dict[str, Any]], core: str,
 # --------------------------------------------------------------------------- ranking
 
 def rows_for(matrix, core: str, params_b: float, threads: int) -> List[Dict[str, Any]]:
+    """Return the matrix rows for one core, model size and thread count, fastest decode first."""
     sel = [r for r in matrix
            if r["core"] == core and r["params_b"] == params_b and r["threads"] == threads]
     return sorted(sel, key=lambda r: -r["tok_s"])
@@ -606,6 +619,7 @@ def render(detection: Dict[str, Any], advices, matrix, tool_version: str = "") -
 
 def render_markdown(detection: Dict[str, Any], advices, matrix,
                     tool_version: str = "") -> str:
+    """Render the ``advise`` result as Markdown, the shareable form of ``render``."""
     from . import silicon
 
     L = ["# Which quantization format to run", ""]
@@ -806,6 +820,7 @@ def render_measured(system: Dict[str, Any], measured: List[Dict[str, Any]],
 
 def render_measured_markdown(system: Dict[str, Any], measured: List[Dict[str, Any]],
                              threads: List[int]) -> str:
+    """Render formats measured on this machine (``advise --measure``) as Markdown."""
     L = ["# Quantization formats measured on this machine", ""]
     L.append(f"- **Machine:** {system.get('cpu') or 'unknown CPU'}, "
              f"{system.get('logical_cores', '?')} logical cores")

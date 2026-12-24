@@ -476,6 +476,22 @@ Other tools by the same author for people measuring local LLM inference:
 - [qgemv-roofline](https://github.com/manunicholasjacob/qgemv-roofline): quantized GEMV kernels for batch-1 LLM decode, written from scratch and measured against a bandwidth roof the repository measures for itself.
 - [gguf-faultscope](https://github.com/manunicholasjacob/gguf-faultscope): what one flipped bit does to a quantized GGUF model, and where it has to land to matter.
 
+## Tests and getting help
+
+The test suite needs neither llama.cpp nor a GGUF file; it synthesises what it reads.
+
+```bash
+git clone https://github.com/manunicholasjacob/llama-roofline && cd llama-roofline
+python -m pip install -e ".[dev]"
+python -m pytest -q
+```
+
+CI runs it on Linux, macOS and Windows with Python 3.9, 3.12, 3.13 and 3.14, plus a job
+with numpy and matplotlib absent. The library API is documented in [`docs/LIBRARY.md`](docs/LIBRARY.md).
+Questions go to [Discussions](https://github.com/manunicholasjacob/llama-roofline/discussions),
+bugs to [Issues](https://github.com/manunicholasjacob/llama-roofline/issues), and
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to send a change or a result.
+
 ## Citing
 
 If this tool is useful in something you publish or post, please cite it. See

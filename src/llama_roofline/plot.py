@@ -14,7 +14,7 @@ MAX_LABEL = 22
 
 
 class PlotUnavailable(RuntimeError):
-    pass
+    """Raised when the roofline figure cannot be drawn, for example because matplotlib is absent."""
 
 
 def _point_label(model: dict) -> str:
