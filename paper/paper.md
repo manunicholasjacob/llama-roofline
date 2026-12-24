@@ -99,8 +99,7 @@ used only to measure the ceiling and Matplotlib [@hunter2007matplotlib] only to 
 figure, and a CI job runs the tool with both absent. The quantization advisor
 (`llama-roofline advise`) answers from a shipped matrix of measurements on one Arm core,
 including perplexity, and on silicon it has no data for it declines to guess and offers to
-benchmark the user's files instead. Both choices trade breadth for numbers a user can
-trust.
+benchmark the user's files instead.
 
 # Research impact statement
 
