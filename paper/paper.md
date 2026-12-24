@@ -57,7 +57,7 @@ Its near-term value is as a reporting and validation tool. Research papers and b
 
 # AI usage disclosure
 
-Generative AI was used in developing this software and preparing the paper. From August through December 2026, the author used Anthropic's Claude through the Claude Code agent to write and refactor code, create tests and documentation, and prepare an initial paper draft. The author designed the method and ran every measurement reported in the repository on his own hardware. He also reviewed, edited, and validated all AI-assisted code, tests, documentation, and text before release. Every throughput and bandwidth figure in the documentation comes from a recorded run, and the test suite checks the analysis by reproducing a reported fit.
+Generative AI was used in developing this software and preparing the paper. From August through December 2026, the author used Anthropic's Claude models (mainly Claude Opus 4.8, Opus 5 and Opus 5.5) through the Claude Code agent to write and refactor code, create tests and documentation, and prepare an initial paper draft. The author designed the method and ran every measurement reported in the repository on his own hardware. He also reviewed, edited, and validated all AI-assisted code, tests, documentation, and text before release. Every throughput and bandwidth figure in the documentation comes from a recorded run, and the test suite checks the analysis by reproducing a reported fit.
 
 # Acknowledgements
 
