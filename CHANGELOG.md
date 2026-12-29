@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Android with dexopt around 0.6. A shared CI runner is flagged as well, which is correct;
   the two stability tests now pin the machine state so they test stability rather than
   whatever else the runner happens to be doing.
+- `SECURITY.md`: what the tool reads and runs, and how to report a problem privately.
 
 ### Changed
 - Remote `inspect` retries a dropped connection four times, waiting 0.5, 1, 2 and 4 s,
@@ -48,6 +49,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   questions, bugs and contributions go.
 - `paper/paper.md` and `paper/paper.bib`: draft software paper for the Journal of Open
   Source Software, with a workflow that builds the draft PDF when the paper changes.
+
+### Fixed
+- A GGUF header whose array claims an impossible element count (for example 2**62)
+  now ends in a `GGUFError` ("implausible array length") instead of an uncaught
+  `ValueError` from `describe()` and `read_tensors()`, or an `OverflowError` in the
+  browser inspector. An array skip that runs past the end of the file is now reported
+  as truncation even when it is the last thing in the header; before, the parse
+  succeeded with a data section beyond the end of the file. Local files, `BytesIO`
+  and remote `inspect` all take this path.
 
 ## [0.2.3] - 2026-10-13
 
