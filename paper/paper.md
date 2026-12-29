@@ -51,9 +51,11 @@ Two further design decisions reflect a preference for results users can trust ov
 
 # Research impact statement
 
-The tool was first used as the measurement pipeline for the Raspberry Pi 5 study from which it originated. Examples in the repository show the same workflow on an x86 laptop, where decode reached between 65% and 97% of the measured ceiling. Releases are archived on Zenodo under a concept DOI, the package can be installed from PyPI, and the documentation site includes the browser-based GGUF inspector. The test suite runs on Linux, macOS, and Windows, using Python 3.9, 3.12, 3.13, and 3.14.
+Arm features `llama-roofline` in one of its Learning Paths, a tutorial that explains how to determine whether language-model generation is memory-bound on an Arm CPU [@armlearningpath]. The author wrote the tutorial, which Arm reviewed and published in 2026. Readers install the tool, measure their machine's memory ceiling, and use the resulting report to select thread counts for generation and prompt processing.
 
-Its near-term value is as a reporting and validation tool. Research papers and benchmark posts on CPU and edge LLM inference often report tokens per second without giving the memory ceiling that helps explain the result. Measuring both with one command lets readers assess whether a result is bandwidth-bound and whether it is plausible for the hardware. The results gallery in the issue tracker is intended to broaden the evidence available to the advisor beyond the single Arm core covered by the current measurement matrix.
+In December 2026, the embedded-systems publication CNX Software drew on the tool's Raspberry Pi 5 report in an article explaining why text generation can be faster with two cores than with four [@cnx2026].
+
+The tool originated in a study of language models running on a 2 GB Raspberry Pi 5. The study's data is included in the repository, and the test suite reproduces the fitted bandwidth of 10.69 GB/s. A second example examines an x86 laptop, where the seven tested models reached between 65% and 97% of the measured memory ceiling. Both examples provide raw results, allowing readers to inspect and verify the fit themselves.
 
 # AI usage disclosure
 

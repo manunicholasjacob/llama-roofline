@@ -401,6 +401,10 @@ than any one setting, and every report the tool prints now says so next to the n
 `report.md`. Hardware I do not own is the most useful contribution anyone can make, and a
 result that *contradicts* the model is more interesting than one that confirms it.
 
+## Using it?
+
+If you have used `llama-roofline` for a paper, post, course or hardware decision, please [open an issue](https://github.com/manunicholasjacob/llama-roofline/issues/new?template=used-it.md) and tell me about it. Understanding how people use the tool will help guide future development. Arm also hosts [a tutorial I wrote](https://learn.arm.com/learning-paths/cross-platform/llm-decode-roofline/) that uses `llama-roofline`.
+
 ## How it works
 
 [`docs/METHOD.md`](docs/METHOD.md) has the full methodology: why decode is bandwidth-bound
