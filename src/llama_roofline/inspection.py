@@ -90,6 +90,7 @@ def summarize(parts: Sequence[Part], name: str, source: str,
 
 
 def wrap(text: str, width: int) -> List[str]:
+    """Greedily wrap ``text`` into lines of at most ``width`` characters, breaking on spaces."""
     words, lines, cur = text.split(), [], ""
     for w in words:
         if cur and len(cur) + 1 + len(w) > width:

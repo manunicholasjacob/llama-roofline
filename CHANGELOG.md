@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-30
+
 ### Added
 - `membw.measure` now reports `foreign_cpu_fraction`, the share of the machine's total CPU
   capacity used by other processes while the ceiling was being measured. Above 10% the
@@ -29,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Android with dexopt around 0.6. A shared CI runner is flagged as well, which is correct;
   the two stability tests now pin the machine state so they test stability rather than
   whatever else the runner happens to be doing.
+- `SECURITY.md`: what the tool reads and runs, and how to report a problem privately.
 
 ### Changed
 - Remote `inspect` retries a dropped connection four times, waiting 0.5, 1, 2 and 4 s,
@@ -40,6 +43,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Package metadata gives the licence as the SPDX expression `MIT` with `license-files`
   (PEP 639) instead of the deprecated table and classifier, which setuptools warned about
   on every build; the build now needs setuptools 77 or later.
+
+### Documentation
+- Every public function and class now has a docstring (22 were missing), so `help()` and
+  generated API docs cover the whole library surface.
+- README: a "Tests and getting help" section with the commands to run the suite and where
+  questions, bugs and contributions go.
+
+### Fixed
+- A GGUF header whose array claims an impossible element count (for example 2**62)
+  now ends in a `GGUFError` ("implausible array length") instead of an uncaught
+  `ValueError` from `describe()` and `read_tensors()`, or an `OverflowError` in the
+  browser inspector. An array skip that runs past the end of the file is now reported
+  as truncation even when it is the last thing in the header; before, the parse
+  succeeded with a data section beyond the end of the file. Local files, `BytesIO`
+  and remote `inspect` all take this path.
 
 ## [0.2.3] - 2026-10-13
 

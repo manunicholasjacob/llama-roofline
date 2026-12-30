@@ -44,6 +44,11 @@ def _powershell_cim(expr: str) -> Optional[str]:
 
 
 def cpu_model() -> Optional[str]:
+    """Return a human-readable CPU model name for this machine, or ``None`` if none can be found.
+
+    Reads ``/proc/cpuinfo`` (then the device-tree board name) on Linux, ``sysctl`` on macOS,
+    and the registry, environment or WMIC on Windows.
+    """
     sysname = platform.system()
     if sysname == "Linux":
         try:
@@ -81,6 +86,7 @@ def cpu_model() -> Optional[str]:
 
 
 def physical_cores() -> Optional[int]:
+    """Return the number of physical CPU cores, or ``None`` when the platform does not say."""
     sysname = platform.system()
     if sysname == "Darwin":
         out = _run(["sysctl", "-n", "hw.physicalcpu"])
@@ -117,6 +123,7 @@ def physical_cores() -> Optional[int]:
 
 
 def total_ram_bytes() -> Optional[int]:
+    """Return total physical memory in bytes, or ``None`` if it cannot be determined."""
     try:
         return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")  # Linux/macOS
     except (ValueError, OSError, AttributeError):

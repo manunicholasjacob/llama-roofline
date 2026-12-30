@@ -47,6 +47,7 @@ class RemoteError(Exception):
 
 
 def is_remote(ref: str) -> bool:
+    """True if ``ref`` names a remote GGUF (``hf:`` reference or an http(s) URL) rather than a local path."""
     return ref.startswith("hf:") or ref.startswith("https://") or ref.startswith("http://")
 
 

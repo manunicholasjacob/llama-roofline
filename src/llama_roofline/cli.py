@@ -222,6 +222,10 @@ def absorb_run(entry: Dict[str, Any], r: Dict[str, Any]) -> None:
 # --------------------------------------------------------------------------- run
 
 def cmd_run(args: argparse.Namespace) -> int:
+    """Run the full sweep (``llama-roofline run``): ceiling, llama-bench thread sweep, fit, report and figure.
+
+    Returns the process exit code.
+    """
     quiet = args.quiet
 
     def say(*a):
@@ -378,6 +382,10 @@ def cmd_run(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- membw
 
 def cmd_membw(args: argparse.Namespace) -> int:
+    """Measure and print this machine's memory-read bandwidth ceiling (``llama-roofline membw``).
+
+    Returns the process exit code.
+    """
     system = sysinfo.collect()
     print(f"machine: {system.get('cpu')} ({system.get('logical_cores')} logical cores, "
           f"{(system.get('ram_bytes') or 0) / 1e9:.1f} GB RAM)")
@@ -408,6 +416,10 @@ def cmd_membw(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- report
 
 def cmd_report(args: argparse.Namespace) -> int:
+    """Re-render the report, and optionally the figure, from a saved results JSON (``llama-roofline report``).
+
+    Returns the process exit code.
+    """
     try:
         with open(args.results, "r", encoding="utf-8") as f:
             results = json.load(f)
@@ -937,6 +949,7 @@ def _advise_by_measuring(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- parser
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the ``argparse`` parser for every subcommand of the ``llama-roofline`` CLI."""
     p = argparse.ArgumentParser(
         prog="llama-roofline",
         description="What is limiting your llama.cpp token generation? Measure it.",
@@ -1110,6 +1123,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    """Entry point of the ``llama-roofline`` command. Returns the process exit code.
+
+    ``argv`` defaults to ``sys.argv[1:]``; Ctrl-C returns 130.
+    """
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
