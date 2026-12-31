@@ -218,3 +218,39 @@ def test_the_readme_starts_with_an_install_that_works_on_a_managed_python():
     assert text[:first].endswith("pipx ")
     assert "-m venv" in text[first:first + 700]
     assert "externally-managed-environment" in text[first:first + 700]
+
+
+# ---------------------------------------------------------------- nothing measured
+
+@pytest.fixture
+def broken_bench(monkeypatch, fake_bench):
+    def fail(*a, **kw):
+        raise bench.BenchError("llama-bench exited 127:\nlibllama.so: cannot open")
+    monkeypatch.setattr(bench, "bench_model", fail)
+
+
+def test_a_diagnosis_where_everything_failed_is_not_offered_for_sharing(
+        home, broken_bench, capsys):
+    write_model(home / "models" / "a.gguf")
+    assert cli.main(["diagnose", "--threads", "1", "--peak-bw", "10"]) == 1
+    captured = capsys.readouterr()
+    assert "shareable" not in captured.out
+    assert "no result to share" in captured.out
+    assert "every benchmark failed" in captured.err
+    saved = (home / "llama-roofline-out" / "diagnosis.md").read_text(encoding="utf-8")
+    assert "- a: llama-bench exited 127: libllama.so: cannot open" in saved
+    assert "## The answer" not in saved
+
+
+def test_one_success_is_still_a_result_to_share(home, fake_bench, monkeypatch, capsys):
+    write_model(home / "models" / "a.gguf")
+    write_model(home / "models" / "b.gguf", rows=256)
+    works = bench.bench_model
+
+    def half(binary, path, threads, **kw):
+        if path.endswith("b.gguf"):
+            raise bench.BenchError("out of memory")
+        return works(binary, path, threads, **kw)
+    monkeypatch.setattr(bench, "bench_model", half)
+    assert cli.main(["diagnose", "--threads", "1", "--peak-bw", "10"]) == 0
+    assert "shareable" in capsys.readouterr().out

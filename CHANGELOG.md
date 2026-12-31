@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for models named on the command line.
 - No fit is printed unless at least two of the models read a different number of bytes per
   token. The duplicate above used to produce a "fit across 2 models" with an R^2 of 0.
+- When every benchmark fails, `diagnose` no longer calls the report "the shareable one". It
+  says that nothing was measured, and the report lists the error for each model. The exit
+  code was already 1 in this case and still is.
 
 ## [0.2.4] - 2026-12-30
 

@@ -407,7 +407,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     # Files were still written (the failures are worth keeping), but a run where nothing
     # could be measured is not a success, and a script should be able to tell.
     if analysis.get("n_models_ok", 0) == 0:
-        _eprint("\nerror: no model produced a decode measurement. "
+        _eprint("\nerror: every benchmark failed; no model produced a decode measurement. "
                 "Check that the GGUF files load with your llama-bench build.")
         return 1
     return 0
@@ -788,13 +788,14 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     print("  wrote:")
     for w in written:
         print(f"    {w}")
+    if analysis.get("n_models_ok", 0) == 0:
+        print("  Nothing was measured, so there is no result to share. These files only "
+              "keep the errors.")
+        _eprint("\nerror: every benchmark failed; no model produced a decode measurement. "
+                "Check that these GGUF files load with your llama-bench build.")
+        return 1
     print(f"  {os.path.basename(md_path)} is the shareable one: paste it into an issue "
           f"or a forum thread as is.")
-
-    if analysis.get("n_models_ok", 0) == 0:
-        _eprint("\nerror: no model produced a decode measurement. Check that these GGUF "
-                "files load with your llama-bench build.")
-        return 1
     return 0
 
 

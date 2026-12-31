@@ -492,8 +492,11 @@ def render_diagnosis(results: Dict[str, Any]) -> str:
     L.append("")
 
     if not models:
-        L.append("  Nothing was measured. Every model failed to benchmark; the errors are")
-        L.append("  above and in the results JSON.")
+        L.append("  Nothing was measured. Every model failed to benchmark:")
+        L.append("")
+        for m in analysis.get("models", []):
+            L.extend(_bullets([f"{m['name']}: {m.get('error', 'no decode measurement')}"],
+                              marker="!"))
         L.append(RULE)
         return "\n".join(L)
 
@@ -594,7 +597,11 @@ def render_diagnosis_markdown(results: Dict[str, Any]) -> str:
                  + (f" (`{build['build_commit']}`)" if build.get("build_commit") else ""))
     L.append("")
     if not models:
-        L.append("Nothing was measured; every model failed to benchmark.")
+        L.append("**Nothing was measured.** Every model failed to benchmark:")
+        L.append("")
+        for m in analysis.get("models", []):
+            error = " ".join(str(m.get("error", "no decode measurement")).split())
+            L.append(f"- {m['name']}: {error}")
         return "\n".join(L)
 
     primary = max(models, key=lambda m: m.get("bw_util_pct") or 0)
