@@ -1,5 +1,6 @@
 """What someone meets the first time they run ``diagnose``, in a directory of their own."""
 
+import json
 import os
 
 import pytest
@@ -10,10 +11,10 @@ from llama_roofline import bench, cli, roofline
 Q8_0 = 8
 
 
-def write_model(path, rows=128):
+def write_model(path, rows=128, kv=(("general.architecture", "llama"),)):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(build_gguf([("blk.0.attn_q.weight", [64, rows], Q8_0),
-                                 ("output.weight", [64, 128], Q8_0)]))
+                                 ("output.weight", [64, 128], Q8_0)], kv=kv))
     return path
 
 
@@ -29,7 +30,7 @@ def link(make, src, dst):
 def home(tmp_path, monkeypatch):
     """An empty home directory that is also the current one, with nothing else searched."""
     for var in ("LLAMA_MODELS", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "HF_HOME",
-                "XDG_CACHE_HOME"):
+                "XDG_CACHE_HOME", "LLAMA_CACHE"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
@@ -148,7 +149,7 @@ def test_the_hub_cache_is_searched_where_the_environment_puts_it(
 def test_the_more_specific_cache_variable_wins(home, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(home / "xdg"))
     monkeypatch.setenv("HF_HOME", str(home / "hf"))
-    assert cli.hf_hub_cache() == os.path.join(str(home / "hf"), "hub")
+    assert cli.hub_caches() == [os.path.join(str(home / "hf"), "hub")]
     monkeypatch.setenv("HF_HUB_CACHE", "~/hub")
     assert os.path.normpath(cli.hf_hub_cache()) == str(home / "hub")
 
@@ -179,12 +180,93 @@ def test_a_split_hub_model_needs_all_its_parts(home):
     assert [os.path.basename(p) for p in cli.find_models()] == ["m-00001-of-00002.gguf"]
 
 
-def test_projectors_and_draft_models_are_not_picked(home):
+@pytest.mark.parametrize("kv", [(), (("general.architecture", "llama"),)],
+                         ids=["no-header", "llama"])
+@pytest.mark.parametrize("name,kind", [
+    ("m-Q4_0.gguf", None), ("mmproj-m-Q8_0.gguf", "projector"),
+    ("x.mmproj-f16.gguf", "projector"), ("mtp-m-Q8_0.gguf", "draft model"),
+    ("eagle3-m.gguf", "draft model")])
+def test_files_that_come_with_a_model_are_told_by_name(tmp_path, name, kind, kv):
+    assert cli.not_a_text_model(str(write_model(tmp_path / name, kv=kv))) == kind
+
+
+@pytest.mark.parametrize("arch,type_,kind", [
+    ("llama", "model", None), ("gemma4", None, None), ("clip", "mmproj", "projector"),
+    ("clip", None, "projector"), ("nomic-bert", "model", "encoder"),
+    ("flux", None, "image model"), ("dflash", "model", "draft model"),
+    ("llama", "adapter", "adapter"), (None, "imatrix", "importance matrix")])
+def test_files_that_are_not_text_models_are_told_by_their_header(tmp_path, arch, type_, kind):
+    kv = [("general.architecture", arch)] * bool(arch) + [("general.type", type_)] * bool(type_)
+    path = write_model(tmp_path / "a.gguf", kv=kv + [("tokenizer.ggml.model", "gpt2")])
+    assert cli.not_a_text_model(str(path)) == kind
+
+
+def test_imatrix_in_a_name_is_only_a_matrix_without_a_model(tmp_path):
+    # "imatrix" is also how people label a model that was quantized with one.
+    assert cli.not_a_text_model(str(write_model(tmp_path / "m-imatrix-Q4_K_M.gguf"))) is None
+    matrix = write_model(tmp_path / "imatrix.gguf", kv=())
+    assert cli.not_a_text_model(str(matrix)) == "importance matrix"
+
+
+def test_what_is_left_out_is_counted(home, fake_bench, capsys):
     hub = home / ".cache" / "huggingface" / "hub"
-    for name in ("m-Q4_0.gguf", "mmproj-m-Q8_0.gguf", "mtp-m-Q8_0.gguf", "eagle3-m.gguf"):
-        hub_file(hub, "org/repo", name)
-    write_model(home / "models" / "x.mmproj-f16.gguf")
-    assert [os.path.basename(p) for p in cli.find_models()] == ["m-Q4_0.gguf"]
+    hub_file(hub, "org/repo", "m-Q4_0.gguf")
+    hub_file(hub, "org/repo", "mmproj-m-f16.gguf")
+    write_model(home / "models" / "embed.gguf", kv=(("general.architecture", "bert"),))
+    write_model(home / "models" / "embed2.gguf", rows=256,
+                kv=(("general.architecture", "bert"),))
+    assert cli.main(["diagnose", "--threads", "1", "--peak-bw", "10"]) == 0
+    out = capsys.readouterr().out
+    assert "leaving out 3 file(s) that are not text models (2 encoder, 1 projector)" in out
+    assert "found 1 model(s), using 1: m-Q4_0.gguf" in out
+
+
+def test_only_other_files_is_not_reported_as_an_empty_disk(home, capsys):
+    write_model(home / "models" / "embed.gguf", kv=(("general.architecture", "bert"),))
+    assert cli.main(["diagnose"]) == 2
+    assert "found 1 GGUF file(s), but no text model (1 encoder)" in capsys.readouterr().err
+
+
+def test_llama_cache_is_searched_as_a_hub_cache_and_as_a_plain_directory(home, monkeypatch):
+    cache = home / "elsewhere" / "deep" / "down"
+    monkeypatch.setenv("LLAMA_CACHE", str(cache))
+    hub_file(cache, "org/repo", "a.gguf")
+    write_model(cache / "org_repo_b.gguf")  # how llama.cpp stored downloads before
+    hub_file(home / ".cache" / "huggingface" / "hub", "org/other", "c.gguf")
+    assert [os.path.basename(p) for p in cli.find_models()] == [
+        "org_repo_b.gguf", "a.gguf", "c.gguf"]
+
+
+def test_a_revision_that_disappears_during_the_search_is_no_error(home, monkeypatch):
+    hub_file(home / ".cache" / "huggingface" / "hub", "org/repo", "a.gguf")
+
+    def gone(path):
+        raise FileNotFoundError(path)
+    monkeypatch.setattr(os.path, "getmtime", gone)
+    assert len(cli.find_models()) == 1
+
+
+@pytest.mark.parametrize("name", ["short.gguf", "m-00001-of-00002.gguf"])
+def test_a_link_to_part_one_does_not_hide_the_split_model(home, name):
+    parts = [write_model(home / "store" / "x" / f"m-{i:05d}-of-00002.gguf") for i in (1, 2)]
+    (home / "models").mkdir()
+    link(os.symlink, parts[0], home / "models" / name)
+    # llama.cpp cannot open the model through the link: part 2 is not beside it.
+    assert cli.find_models([str(home / "models")], defaults=False) == [str(parts[0])]
+    assert cli.expand_model_args([str(home / "models" / name)]) == [str(parts[0])]
+
+
+def test_two_files_that_share_an_inode_number_are_told_apart_by_size(home, monkeypatch):
+    write_model(home / "models" / "a.gguf")
+    write_model(home / "models" / "b.gguf", rows=256)
+    real = os.stat
+
+    def one_number(path, *a, **kw):
+        st = real(path, *a, **kw)
+        return os.stat_result(st[:1] + (7,) + st[2:]) if str(path).endswith(".gguf") else st
+    monkeypatch.setattr(os, "stat", one_number)
+    keys = {cli.file_identity(str(home / "models" / n)) for n in ("a.gguf", "b.gguf")}
+    assert len(keys) == 2
 
 
 def test_a_model_larger_than_memory_is_not_picked(home, fake_bench, monkeypatch, capsys):
@@ -194,12 +276,28 @@ def test_a_model_larger_than_memory_is_not_picked(home, fake_bench, monkeypatch,
     with open(big, "ab") as f:
         f.truncate(3_000_000)
     monkeypatch.setattr(cli.sysinfo, "total_ram_bytes", lambda: 2_000_000)
+    options = ["--threads", "1", "--peak-bw", "10"]
+    assert cli.main(["diagnose"] + options) == 0
+    out = capsys.readouterr().out
+    assert "leaving out 1 model(s) larger than this machine's memory (0.0 GB)" in out
+    assert "found 2 model(s), using 1: small.gguf" in out
+    # Named on the command line, it is measured all the same.
+    assert cli.main(["diagnose", str(big)] + options) == 0
+    out = capsys.readouterr().out
+    assert "leaving out" not in out and "\n  big  (3 MB" in out
+    with open(home / "llama-roofline-out" / "diagnosis.json", encoding="utf-8") as f:
+        (model,) = json.load(f)["analysis"]["models"]
+    assert model["name"] == "big" and model["ok"]
+
+
+def test_when_every_model_is_larger_than_memory_it_says_so(home, fake_bench, monkeypatch,
+                                                           capsys):
+    write_model(home / "models" / "a.gguf")
+    monkeypatch.setattr(cli.sysinfo, "total_ram_bytes", lambda: 1000)
     assert cli.main(["diagnose", "--threads", "1", "--peak-bw", "10"]) == 0
     out = capsys.readouterr().out
-    assert "leaving out 1 model(s) larger" in out
-    assert "found 2 model(s), using 1: small.gguf" in out
-    # Named on the command line, or with nothing smaller to use, it is measured.
-    assert cli.that_fit_in_memory([str(big)], 2_000_000) == [str(big)]
+    assert "every model found is larger than this machine's memory" in out
+    assert "using 1: a.gguf" in out
 
 
 def test_an_empty_search_names_the_hub_cache(home, monkeypatch, capsys):

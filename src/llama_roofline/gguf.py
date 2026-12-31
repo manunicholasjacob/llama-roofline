@@ -164,8 +164,21 @@ def read_metadata(path: str, max_kv: int = 4096) -> Dict[str, Any]:
         return kv
 
 
-def _read_header(f, max_kv: int = 4096):
-    """Read magic, counts and the key/value block. Leaves f at the tensor table."""
+def read_general(path: str) -> Dict[str, Any]:
+    """The ``general.*`` keys a file starts with: its architecture and what kind it is.
+
+    Reads a few hundred bytes. The vocabulary, which is most of a header and the slow part
+    to parse, comes later and is not touched. Raises GGUFError on bad input.
+    """
+    with open(path, "rb") as f:
+        return _read_header(f, only_general=True)[0]
+
+
+def _read_header(f, max_kv: int = 4096, only_general: bool = False):
+    """Read magic, counts and the key/value block. Leaves f at the tensor table.
+
+    With ``only_general``, stop at the first key outside ``general.*`` instead.
+    """
     head = f.read(24)
     if head[:4] != MAGIC:
         if not head:
@@ -186,6 +199,8 @@ def _read_header(f, max_kv: int = 4096):
     kv: Dict[str, Any] = {"_gguf_version": version, "_n_tensors": n_tensors}
     for _ in range(n_kv):
         key = _read_string(f)
+        if only_general and not key.startswith("general."):
+            return kv, n_tensors
         (vtype,) = struct.unpack("<I", _read(f, 4))
         kv[key] = _read_value(f, vtype)
     _check_within(f)

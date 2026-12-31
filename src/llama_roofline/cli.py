@@ -16,6 +16,7 @@ import struct
 import sys
 import time
 import urllib.parse
+from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import (BYTES_ACCOUNTING, SCHEMA_VERSION, __version__, advisor, bench, gguf,
@@ -124,16 +125,32 @@ def _not_a_file(path: str) -> str:
 def file_identity(path: str) -> Any:
     """A key that is equal for two paths exactly when they lead to the same file.
 
-    Device and inode number, which follow symlinks and are shared by hard links. A file
-    system that reports no inode number falls back to the resolved path.
+    Device and inode number, which follow symlinks and are shared by hard links, and the
+    size, because some network file systems give two files one number. Where there is no
+    inode number, the resolved path.
     """
     try:
         st = os.stat(path)
         if st.st_ino:
-            return (st.st_dev, st.st_ino)
+            return (st.st_dev, st.st_ino, st.st_size)
     except OSError:
         pass
     return os.path.normcase(os.path.realpath(path))
+
+
+def loadable_path(path: str) -> str:
+    """The path llama.cpp can load the model from: the target, for a link to a split model.
+
+    llama.cpp finds the other parts by the name of the first one and in its directory. A
+    link to part 1 with another name, or alone in a directory, leads to a model that is
+    whole and cannot be opened through the link.
+    """
+    if os.path.islink(path):
+        real = os.path.realpath(path)
+        if SHARD_RE.match(os.path.basename(real)) and (
+                not SHARD_RE.match(os.path.basename(path)) or total_model_bytes(path) is None):
+            return real
+    return path
 
 
 def expand_model_args(patterns: List[str]) -> List[str]:
@@ -158,7 +175,7 @@ def expand_model_args(patterns: List[str]) -> List[str]:
     out: List[str] = []
     seen = set()
     for p in found:
-        ap = os.path.abspath(p)
+        ap = loadable_path(os.path.abspath(p))
         m = SHARD_RE.match(os.path.basename(ap))
         if m and m.group("idx") != "00001":
             continue  # non-first shard: skip, the first one stands for the whole model
@@ -520,10 +537,46 @@ MODEL_DIRS = [
 ]
 DISCOVERY_DEPTH = 2
 
-# Files that sit beside a model and are not one: a vision or audio projector, or a small
-# draft model. `llama-server -hf` downloads them on its own, with these names (sidecars in
-# llama.cpp's common/download.cpp), and llama-bench cannot measure decode on them.
-_SIDECAR_RE = re.compile(r"mmproj|^(?:mtp|dflash|eagle3|dspark)-", re.IGNORECASE)
+# GGUF files that are not a model llama-bench can measure decode on. By architecture: the
+# encoders, draft models and speech models of llama.cpp (src/llama-arch.cpp), the "clip" of
+# every projector, and the image models that ComfyUI-GGUF defines.
+_KIND_BY_ARCH = {arch: kind for kind, archs in {
+    "projector": "clip",
+    "encoder": "bert modern-bert nomic-bert nomic-bert-moe neo-bert jina-bert-v2 "
+               "jina-bert-v3 eurobert gemma-embedding gemma-embedding2 llama-embed t5encoder",
+    "draft model": "gemma4-assistant eagle3 dflash hy_v4_next_dfly",
+    "speech model": "wavtokenizer-dec kokoro tiny-voca",
+    "image model": "flux sd1 sdxl sd3 aura hidream cosmos ltxv hyvid wan lumina2 qwen_image",
+}.items() for arch in archs.split()}
+_KIND_BY_TYPE = {"adapter": "adapter", "imatrix": "importance matrix",
+                 "mmproj": "projector", "clip-vision": "projector"}
+# By name: `llama-server -hf` downloads these beside a model (the sidecars in llama.cpp's
+# common/download.cpp). A draft model can have the architecture of an ordinary one.
+_KIND_BY_NAME = [(re.compile(r"mmproj", re.IGNORECASE), "projector"),
+                 (re.compile(r"^(?:mtp|dflash|eagle3|dspark)-", re.IGNORECASE), "draft model")]
+
+
+def not_a_text_model(path: str) -> Optional[str]:
+    """What a GGUF file is instead of a text model, or None for one worth benchmarking.
+
+    A file whose header cannot be read is not judged: the benchmark reports the reason.
+    """
+    name = os.path.basename(path)
+    for pattern, kind in _KIND_BY_NAME:
+        if pattern.search(name):
+            return kind
+    try:
+        kv = gguf.read_general(path)
+    except (gguf.GGUFError, OSError, struct.error):
+        return None
+    arch, kind = (v if isinstance(v, str) else None for v in (
+        kv.get("general.architecture"), kv.get("general.type")))
+    # "imatrix" in a name is no sign on its own: models quantized with one carry it too.
+    if kind in _KIND_BY_TYPE or (arch is None and "imatrix" in name.lower()):
+        return _KIND_BY_TYPE.get(kind, "importance matrix")
+    if kv["_n_tensors"] == 0:
+        return "vocabulary"
+    return _KIND_BY_ARCH.get(arch)
 
 
 def hf_hub_cache() -> str:
@@ -531,7 +584,7 @@ def hf_hub_cache() -> str:
 
     The same variables in the same order as huggingface_hub: the cache itself, then
     HF_HOME, then XDG_CACHE_HOME, then ~/.cache. llama.cpp (common/hf-cache.cpp) does the
-    same, except that LLAMA_CACHE comes first there. That one is not read here.
+    same after LLAMA_CACHE, which ``hub_caches`` adds.
     """
     for var, below in (("HF_HUB_CACHE", ()), ("HUGGINGFACE_HUB_CACHE", ()),
                        ("HF_HOME", ("hub",)), ("XDG_CACHE_HOME", ("huggingface", "hub"))):
@@ -539,6 +592,25 @@ def hf_hub_cache() -> str:
         if base:
             return os.path.join(os.path.expandvars(os.path.expanduser(base)), *below)
     return os.path.join(os.path.expanduser("~/.cache"), "huggingface", "hub")
+
+
+def hub_caches() -> List[str]:
+    """Every directory that can hold a hub cache: $LLAMA_CACHE if set, then the Hub's own.
+
+    llama.cpp uses only the first. Both are searched because ``hf download`` and other
+    programs do not know LLAMA_CACHE.
+    """
+    llama_cache = os.environ.get("LLAMA_CACHE")
+    return ([os.path.abspath(os.path.expanduser(llama_cache))] if llama_cache else []) + [
+        hf_hub_cache()]
+
+
+def _mtime(path: str) -> float:
+    """Modification time, or 0 for something that has just been deleted or is unreadable."""
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0.0
 
 
 def hub_models(cache: str) -> List[str]:
@@ -558,8 +630,7 @@ def hub_models(cache: str) -> List[str]:
             main = ""
         revisions = [d for d in glob.glob(os.path.join(glob.escape(repo), "snapshots", "*"))
                      if os.path.isdir(d)]
-        revisions.sort(key=lambda d: (os.path.basename(d) == main, os.path.getmtime(d)),
-                       reverse=True)
+        revisions.sort(key=lambda d: (os.path.basename(d) == main, _mtime(d)), reverse=True)
         names = set()
         for revision in revisions:
             for path in sorted(glob.glob(os.path.join(glob.escape(revision), "**", "*.gguf"),
@@ -582,7 +653,8 @@ def find_models(extra_dirs: Optional[List[str]] = None, limit: int = 200,
 
     The places overlap: the current directory often holds ``models``, or is the home
     directory. Each file is returned once, under the first path that reached it, however
-    many directories, symlinks or hard links lead to it.
+    many directories, symlinks or hard links lead to it. Files that are not text models
+    are returned as well; ``not_a_text_model`` tells them apart.
     """
     roots: List[str] = list(extra_dirs or [])
     if defaults:
@@ -591,14 +663,17 @@ def find_models(extra_dirs: Optional[List[str]] = None, limit: int = 200,
             roots.extend(env.split(os.pathsep))
         roots.append(os.getcwd())
         roots.extend(MODEL_DIRS)
+        # Before it used the hub's layout, llama.cpp put its downloads straight in here.
+        if os.environ.get("LLAMA_CACHE"):
+            roots.append(os.environ["LLAMA_CACHE"])
 
     found: List[str] = []
     seen = set()
 
     def add(path: str) -> None:
-        name = os.path.basename(path)
-        m = SHARD_RE.match(name)
-        if (m and m.group("idx") != "00001") or _SIDECAR_RE.search(name):
+        path = loadable_path(path)
+        m = SHARD_RE.match(os.path.basename(path))
+        if m and m.group("idx") != "00001":
             return
         key = file_identity(path)
         if os.path.isfile(path) and key not in seen:
@@ -620,8 +695,9 @@ def find_models(extra_dirs: Optional[List[str]] = None, limit: int = 200,
             if len(found) >= limit:
                 return found
     if defaults:
-        for path in hub_models(hf_hub_cache()):
-            add(path)
+        for cache in hub_caches():
+            for path in hub_models(cache):
+                add(path)
     return found
 
 
@@ -629,7 +705,8 @@ def that_fit_in_memory(paths: List[str], ram_bytes: Optional[int]) -> List[str]:
     """The models smaller than physical memory, or all of them if that leaves none.
 
     A larger one is read from disk while it runs, so it would take very long and say
-    nothing about memory. It can still be named on the command line.
+    little about memory. This applies to models found by searching, wherever they were.
+    One named on the command line is measured whatever its size.
     """
     if not ram_bytes:
         return paths
@@ -683,14 +760,29 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
                 "  Pass one:            llama-roofline diagnose path/to/model.gguf\n"
                 "  Or point at a set:   llama-roofline diagnose ~/models\n"
                 "  Or set LLAMA_MODELS to the directory that holds them.\n"
-                "  Searched: " + ", ".join(MODEL_DIRS + [hf_hub_cache()]))
+                "  Searched: " + ", ".join(MODEL_DIRS + hub_caches()))
             return 2
-        fitting = that_fit_in_memory(candidates, sysinfo.total_ram_bytes())
-        if len(fitting) < len(candidates):
-            say(f"leaving out {len(candidates) - len(fitting)} model(s) larger than this "
-                "machine's memory")
+        kinds = {p: not_a_text_model(p) for p in candidates}
+        found = [p for p in candidates if kinds[p] is None]
+        others = Counter(kind for kind in kinds.values() if kind)
+        left_out = ", ".join(f"{n} {kind}" for kind, n in others.most_common())
+        if not found:
+            _eprint(f"error: found {len(candidates)} GGUF file(s), but no text model "
+                    f"({left_out}). Name a file to measure it anyway.")
+            return 2
+        if others:
+            say(f"leaving out {sum(others.values())} file(s) that are not text models "
+                f"({left_out})")
+        ram = sysinfo.total_ram_bytes()
+        fitting = that_fit_in_memory(found, ram)
+        if len(fitting) < len(found):
+            say(f"leaving out {len(found) - len(fitting)} model(s) larger than this "
+                f"machine's memory ({ram / 1e9:.1f} GB)")
+        elif ram and (total_model_bytes(found[0]) or 0) >= ram:
+            say(f"every model found is larger than this machine's memory ({ram / 1e9:.1f} "
+                "GB), so they will be read from disk and the result says little about memory")
         paths = spread_selection(fitting, DIAGNOSE_MAX_MODELS)
-        say(f"found {len(candidates)} model(s), using {len(paths)}: "
+        say(f"found {len(found)} model(s), using {len(paths)}: "
             + ", ".join(os.path.basename(p) for p in paths))
 
     try:
