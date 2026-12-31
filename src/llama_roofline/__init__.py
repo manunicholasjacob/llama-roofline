@@ -14,6 +14,11 @@ __version__ = "0.2.4"
 __author__ = "Manu Nicholas Jacob"
 __license__ = "MIT"
 
+# Which tensors count as read per token. Results written by 0.2.4 and earlier carry no such
+# number and mean 1: per-layer embedding tables, position tables and multi-token-prediction
+# layers were counted as read in full. 2 leaves them out.
+BYTES_ACCOUNTING = 2
+
 # Version of the results JSON schema written by `llama-roofline run`.
 SCHEMA_VERSION = 1
 

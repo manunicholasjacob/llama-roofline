@@ -18,8 +18,8 @@ import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import (SCHEMA_VERSION, __version__, advisor, bench, gguf, inspection, membw,
-               remote, report, roofline, silicon, sysinfo)
+from . import (BYTES_ACCOUNTING, SCHEMA_VERSION, __version__, advisor, bench, gguf,
+               inspection, membw, remote, report, roofline, silicon, sysinfo)
 
 SHARD_RE = re.compile(r"^(?P<stem>.+)-(?P<idx>\d{5})-of-(?P<total>\d{5})\.gguf$", re.IGNORECASE)
 
@@ -371,6 +371,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     results: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "tool_version": __version__,
+        "bytes_accounting": BYTES_ACCOUNTING,
         "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "elapsed_s": round(time.time() - t_start, 1),
         "system": system,
@@ -481,6 +482,8 @@ def cmd_report(args: argparse.Namespace) -> int:
             _eprint("error: --reanalyze needs per-model runs, which these results do not have")
             return 2
         results["analysis"] = roofline.analyze(old["models"], old.get("peak_read_GBs"))
+        # The bytes per token are kept, so what counted them has to be kept as well.
+        results.setdefault("measured_with", results.get("tool_version"))
         results["tool_version"] = __version__
         results["reanalyzed_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         with open(args.results, "w", encoding="utf-8") as f:
@@ -495,6 +498,10 @@ def cmd_report(args: argparse.Namespace) -> int:
         print(f"wrote {plot.roofline_figure(results, args.plot)}")
     if not args.markdown and not args.plot:
         print(report.render(results))
+    else:
+        stale = report.measure_again(results)  # also in the text report, among its caveats
+        if stale:
+            _eprint(f"warning: {stale}")
     return 0
 
 
@@ -767,6 +774,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     results: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "tool_version": __version__,
+        "bytes_accounting": BYTES_ACCOUNTING,
         "command": "diagnose",
         "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "elapsed_s": round(time.time() - t_start, 1),

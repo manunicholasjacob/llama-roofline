@@ -22,16 +22,36 @@ STANDING_CAVEATS = [
 
 # Used instead of the first caveat above when the tensor table was parsed and the
 # embedding table excluded, which is the more accurate accounting of decode traffic.
-STREAMED_CAVEAT = (
+_STREAMED_CAVEAT_START = (
     "bytes-per-token is the sum of every tensor read on each token: the repeating layers "
     "and the output head. The token embedding is excluded, because decode looks up one "
     "row of it rather than streaming it, unless the model ties the embedding to the "
-    "output head, in which case it is streamed in full and counted. A per-layer token "
-    "embedding (Gemma 3n, Gemma 4 E models and a few others), a position embedding and "
-    "multi-token-prediction layers are excluded too. That is exact for a "
-    "dense transformer at short context and an overestimate once the KV cache grows "
-    "large, or for MoE models."
+    "output head, in which case it is streamed in full and counted. "
 )
+_STREAMED_CAVEAT_END = (
+    "That is exact for a dense transformer at short context and an overestimate once the "
+    "KV cache grows large, or for MoE models."
+)
+STREAMED_CAVEAT = (
+    _STREAMED_CAVEAT_START
+    + "A per-layer token embedding (Gemma 3n, Gemma 4 E models and a few others), a "
+      "position embedding and multi-token-prediction layers are excluded too. "
+    + _STREAMED_CAVEAT_END
+)
+# What was true of results written by 0.2.4 and earlier, which excluded none of the three.
+STREAMED_CAVEAT_BEFORE_0_2_5 = _STREAMED_CAVEAT_START + _STREAMED_CAVEAT_END
+
+# Architectures (general.architecture) with tensors that 0.2.4 and earlier counted as read
+# in full, from the models in llama.cpp that declare them. Not every file of these
+# architectures has such a tensor, so a result can only be said to be possibly affected.
+_PER_LAYER_ARCHS = {"gemma3n", "gemma4", "qwen4exp", "deepseek41", "hy_v4_flash"}
+_NEXTN_ARCHS = {
+    "bailingmoe2", "bailingmoe3", "cohere2moe", "deepseek2", "deepseek32", "deepseek4",
+    "dots3note", "exaone-moe", "exaone4", "glm-dsa", "glm4", "glm4moe", "glm5-next",
+    "granite", "hy_v3", "hy_v4_flash", "mellum", "mimo2", "nemochonk", "nemotron_h",
+    "nemotron_h_moe", "qwen35", "qwen35moe", "qwen3next", "qwen4exp", "step35", "xing4_0",
+}
+_POSITION_ARCHS = {"gpt2", "starcoder", "mpt"}
 
 # A fitted bandwidth from this tool is not comparable with one from a paper unless the
 # operating point is stated. summarize_model() takes each model at its best decode thread
@@ -51,14 +71,58 @@ CEILING_CAVEAT_SUPPLIED = (
 )
 
 
+def _old_accounting(results: Dict[str, Any], model: Dict[str, Any]) -> bool:
+    """True if this model's bytes per token were counted by 0.2.4 or earlier.
+
+    A `streamed` split says so itself, by the keys it lacks. Without one, the results as
+    a whole have to say how they were counted. The version stamp cannot: `--reanalyze`
+    replaces it and keeps the bytes.
+    """
+    stream = model.get("streamed")
+    if isinstance(stream, dict):
+        return not ("per_layer_embedding_bytes" in stream and "nextn_bytes" in stream)
+    return (results.get("bytes_accounting") or 1) < 2
+
+
+def measure_again(results: Dict[str, Any]) -> Optional[str]:
+    """A warning naming the models whose saved bytes per token may be too high, or None.
+
+    Bytes per token cannot be corrected from a results file, which does not list the
+    tensors. A model whose architecture was not recorded is not named.
+    """
+    named = []
+    for m in (results.get("analysis") or {}).get("models", []):
+        arch = m.get("arch")
+        # The position table was, and is, part of the resident size `run` counts.
+        streamed = (m.get("bytes_source") or "").startswith("streamed")
+        if _old_accounting(results, m) and (
+                arch in _PER_LAYER_ARCHS or arch in _NEXTN_ARCHS
+                or (streamed and arch in _POSITION_ARCHS)):
+            named.append(f"{m.get('name')} ({arch})")
+    if not named:
+        return None
+    version = results.get("measured_with") or results.get("tool_version")
+    return ("measure again: these results were measured with llama-roofline "
+            f"{version or 'of an unknown version'}. Up to 0.2.4 it counted some tensors as "
+            "read on every token that decode does not read in full. The bytes per token of "
+            + ", ".join(named) + " may be too high, and with them the GB/s, the percentage "
+            "of the ceiling, the verdict and any fit that includes them. Re-rendering or "
+            "reanalyzing this file does not correct that.")
+
+
 def _caveats(results: Dict[str, Any]) -> List[str]:
     """Run-specific warnings first, then the caveats that always apply."""
     analysis = results.get("analysis", {}) or {}
     out = list(analysis.get("warnings", []))
+    stale = measure_again(results)
+    if stale:
+        out.insert(0, stale)
     standing = list(STANDING_CAVEATS)
-    if any((m.get("bytes_source") or "").startswith("streamed")
-           for m in analysis.get("models", [])):
-        standing[0] = STREAMED_CAVEAT
+    streamed = [m for m in analysis.get("models", [])
+                if (m.get("bytes_source") or "").startswith("streamed")]
+    if streamed:
+        old = any(_old_accounting(results, m) for m in streamed)
+        standing[0] = STREAMED_CAVEAT_BEFORE_0_2_5 if old else STREAMED_CAVEAT
     else:
         sources = " ".join(m.get("bytes_source") or "" for m in analysis.get("models", []))
         if "per-layer" in sources:
@@ -277,7 +341,7 @@ def render(results: Dict[str, Any]) -> str:
 
     L.append("  CAVEATS")
     L.append(THIN)
-    n_warn = len(analysis.get("warnings", []))
+    n_warn = len(analysis.get("warnings", [])) + bool(measure_again(results))
     caveats = _caveats(results)
     L.extend(_bullets(caveats[:n_warn], marker="!"))
     L.extend(_bullets(caveats[n_warn:]))
@@ -577,7 +641,7 @@ def render_diagnosis(results: Dict[str, Any]) -> str:
 
     L.append("  CAVEATS")
     L.append(THIN)
-    n_warn = len(analysis.get("warnings", []))
+    n_warn = len(analysis.get("warnings", [])) + bool(measure_again(results))
     caveats = _caveats(results)
     L.extend(_bullets(caveats[:n_warn], marker="!"))
     L.extend(_bullets(caveats[n_warn:]))

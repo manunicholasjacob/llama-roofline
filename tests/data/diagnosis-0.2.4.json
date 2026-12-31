@@ -1,0 +1,194 @@
+{
+ "schema_version": 1,
+ "tool_version": "0.2.4",
+ "command": "diagnose",
+ "generated_utc": "2026-12-31T22:07:08Z",
+ "elapsed_s": 0.1,
+ "system": {
+  "cpu": "Example CPU",
+  "logical_cores": 4,
+  "physical_cores": 4,
+  "ram_bytes": 16000000000,
+  "system": "Linux",
+  "machine": "x86_64"
+ },
+ "llama_cpp": {
+  "path": "llama-bench",
+  "build_number": 1,
+  "build_commit": "0000000",
+  "backends": "CPU",
+  "gpu_info": null,
+  "cpu_info": null
+ },
+ "settings": {
+  "threads": [
+   2,
+   4
+  ],
+  "n_prompt": 128,
+  "n_gen": 128,
+  "reps": 3,
+  "gpu_layers": 0,
+  "quick": false
+ },
+ "membw": {
+  "peak_read_GBs": 0.038,
+  "source": "user-supplied (--peak-bw)"
+ },
+ "analysis": {
+  "models": [
+   {
+    "name": "gemma-e",
+    "path": "models/gemma-e.gguf",
+    "file_bytes": 343328,
+    "quant": "Q4_0",
+    "arch": "gemma4",
+    "n_params": null,
+    "is_moe": false,
+    "n_expert": null,
+    "gguf_metadata_ok": true,
+    "runs": [
+     {
+      "decode_ts": 80.0,
+      "prefill_ts": 900.0,
+      "threads": 2,
+      "model_size": 343328,
+      "build_number": 1,
+      "build_commit": "0000000",
+      "backends": "CPU"
+     },
+     {
+      "decode_ts": 100.0,
+      "prefill_ts": 900.0,
+      "threads": 4,
+      "model_size": 343328,
+      "build_number": 1,
+      "build_commit": "0000000",
+      "backends": "CPU"
+     }
+    ],
+    "streamed": {
+     "total_bytes": 342656,
+     "streamed_bytes": 342656,
+     "embedding_bytes": 34816,
+     "head_bytes": 34816,
+     "tied_embedding": true,
+     "head_share_pct": 10.160627568173329,
+     "n_tensors": 9
+    },
+    "type_map": {
+     "F32": 4,
+     "Q4_0": 3,
+     "Q8_0": 2
+    },
+    "model_size": 343328,
+    "bytes_per_token": 342656,
+    "bytes_source": "streamed tensors (GGUF tensor map)",
+    "ok": true,
+    "decode_ts": 100.0,
+    "decode_threads": 4,
+    "decode_stddev_ts": null,
+    "prefill_ts": 900.0,
+    "prefill_threads": 2,
+    "decode_bw_GBs": 0.0342656,
+    "decode_thread_knee": 4,
+    "bw_util_pct": 90.17263157894736
+   },
+   {
+    "name": "llama",
+    "path": "models/llama.gguf",
+    "file_bytes": 78528,
+    "quant": null,
+    "arch": "llama",
+    "n_params": null,
+    "is_moe": false,
+    "n_expert": null,
+    "gguf_metadata_ok": true,
+    "runs": [
+     {
+      "decode_ts": 200.0,
+      "prefill_ts": 900.0,
+      "threads": 2,
+      "model_size": 78528,
+      "build_number": 1,
+      "build_commit": "0000000",
+      "backends": "CPU"
+     },
+     {
+      "decode_ts": 250.0,
+      "prefill_ts": 900.0,
+      "threads": 4,
+      "model_size": 78528,
+      "build_number": 1,
+      "build_commit": "0000000",
+      "backends": "CPU"
+     }
+    ],
+    "streamed": {
+     "total_bytes": 78336,
+     "streamed_bytes": 78336,
+     "embedding_bytes": 0,
+     "head_bytes": 8704,
+     "tied_embedding": false,
+     "head_share_pct": 11.11111111111111,
+     "n_tensors": 2
+    },
+    "type_map": {
+     "Q8_0": 2
+    },
+    "model_size": 78528,
+    "bytes_per_token": 78336,
+    "bytes_source": "streamed tensors (GGUF tensor map)",
+    "ok": true,
+    "decode_ts": 250.0,
+    "decode_threads": 4,
+    "decode_stddev_ts": null,
+    "prefill_ts": 900.0,
+    "prefill_threads": 2,
+    "decode_bw_GBs": 0.019584,
+    "decode_thread_knee": 4,
+    "bw_util_pct": 51.53684210526316
+   }
+  ],
+  "peak_read_GBs": 0.038,
+  "n_models_ok": 2,
+  "warnings": [],
+  "fit": {
+   "bw_eff_GBs": 0.02031321334047132,
+   "bw_eff_bytes_s": 20313213.34047132,
+   "r2": 0.8449211089721015,
+   "n_points": 2,
+   "models": [
+    "gemma-e",
+    "llama"
+   ]
+  },
+  "verdict": "memory-bound",
+  "bw_util_pct": {
+   "min": 51.53684210526316,
+   "max": 90.17263157894736,
+   "median": 70.85473684210527
+  },
+  "frontier": [
+   {
+    "name": "llama",
+    "quant": null,
+    "bytes": 78336,
+    "decode_ts": 250.0
+   },
+   {
+    "name": "gemma-e",
+    "quant": "Q4_0",
+    "bytes": 342656,
+    "decode_ts": 100.0
+   }
+  ],
+  "frontier_span": {
+   "smallest": "llama",
+   "largest": "gemma-e",
+   "size_ratio": 4.374183006535947,
+   "speed_ratio": 2.5
+  },
+  "decode_thread_knee": 4
+ }
+}
