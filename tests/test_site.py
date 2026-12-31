@@ -38,16 +38,19 @@ def test_space_bundle_is_complete_and_stamped(tmp_path):
         assert all(c < 128 for c in f.read_bytes()), f"{f.name} is not ASCII"
 
 
-def test_vendored_modules_print_what_the_cli_prints(tmp_path):
+@pytest.mark.parametrize("extra", [
+    [], [("per_layer_token_embd.weight", 8, [64, 256])]], ids=["llama", "gemma-e"])
+def test_vendored_modules_print_what_the_cli_prints(tmp_path, extra):
     """inspection.py next to gguf.py, outside the package, as Pyodide runs it."""
     b = _load_builder()
     b.build_space(tmp_path / "space")
     model = tmp_path / "m.gguf"
-    _write_model(model)
+    _write_model(model, extra)
 
     from llama_roofline import __version__, cli, inspection
     want = inspection.render_text(cli.inspect_model(str(model)), __version__, True, 50.0)
     assert "100% Q8_0" in want and "ceiling" in want and "EVERY TENSOR" in want
+    assert ("not read" in want) == bool(extra)
 
     code = (
         "import io, os, sys\n"
@@ -64,7 +67,7 @@ def test_vendored_modules_print_what_the_cli_prints(tmp_path):
     assert out.stdout.replace("\r\n", "\n") == want
 
 
-def _write_model(path):
+def _write_model(path, extra=()):
     """A small valid GGUF: one block's worth of Q8_0 and F32 tensors and a label."""
     import struct
 
@@ -78,7 +81,7 @@ def _write_model(path):
     ]
     tensors = [("blk.0.attn_q.weight", 8, [64, 64]), ("blk.0.ffn_down.weight", 8, [64, 64]),
                ("output_norm.weight", 0, [64]), ("output.weight", 8, [64, 128]),
-               ("token_embd.weight", 8, [64, 128])]
+               ("token_embd.weight", 8, [64, 128]), *extra]
     sizes = {8: lambda n: n // 32 * 34, 0: lambda n: n * 4}
     head = b"GGUF" + struct.pack("<IQQ", 3, len(tensors), len(kv)) + b"".join(kv)
     off, table, blobs = 0, b"", []

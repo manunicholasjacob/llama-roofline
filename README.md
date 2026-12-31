@@ -230,7 +230,9 @@ since both types store 4.5 bits). Run `inspect` on the file you actually have.
 
 `inspect` is also where the bytes-per-token figure comes from. The token embedding is a row
 lookup rather than a stream, so file size overstates what decode actually reads, by 18 to
-22% on these files.
+22% on these files. Gemma 3n and the Gemma 4 E models carry a second, larger lookup
+table, the per-layer token embedding, which is about a third to a half of the file. It is
+left out of the per-token figure too, and `inspect` prints its size on a line of its own.
 
 ## The longer path
 
@@ -311,7 +313,9 @@ looks efficient.
 
 `run` keeps the older convention, the model's resident size as `llama-bench` reports it,
 because that is what the reported fits this tool reproduces were computed with, and a
-tool that quietly stops reproducing its own reference result is not worth much. Pass
+tool that quietly stops reproducing its own reference result is not worth much. The one
+thing it takes off is the per-layer token embedding of Gemma 3n and Gemma 4 E models, which
+is too large a share of those files to count as read. Pass
 `--file-bytes` to `diagnose` if you want the two to agree.
 
 ## Output

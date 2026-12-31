@@ -332,6 +332,25 @@ def size_from_offsets(tensors: List[Dict[str, Any]], data_bytes: Optional[int],
 # touched per token, which is why file size overstates decode traffic.
 _EMBED_NAMES = ("token_embd.weight",)
 
+# A second embedding table, indexed by token like the first: Gemma 3n and the Gemma 4 E
+# models keep a small vector per layer for every token in the vocabulary. llama.cpp fetches
+# it with ggml_get_rows (build_inp_per_layer in src/models/gemma3n.cpp and gemma4.cpp), so
+# one row is read per token. The other architectures that carry a tensor of this name index
+# it the same way. It is never the output head, so unlike token_embd it is left out whether
+# or not the model is tied. The projections that go with it
+# (per_layer_model_proj, blk.N.inp_gate, blk.N.proj, altup_proj) are matrix
+# multiplications, read in full, and stay counted.
+_PER_LAYER_EMBED_NAMES = ("per_layer_token_embd.weight",)
+
+
+def per_layer_embedding_bytes(tensors: List[Dict[str, Any]]) -> int:
+    """Size of the per-layer token embedding table, 0 for a model without one.
+
+    These bytes are in the file, and in the model size llama-bench reports, but decode
+    looks up one row of them per token.
+    """
+    return sum(t["bytes"] or 0 for t in tensors if t["name"] in _PER_LAYER_EMBED_NAMES)
+
 
 def streamed_bytes(tensors: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """Bytes read per generated token, and how that splits.
@@ -347,11 +366,13 @@ def streamed_bytes(tensors: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     tied = head == 0 and embed > 0
     # A tied model has no separate head: the embedding matrix is the output projection,
     # so it is streamed in full every token and must stay in the total.
-    streamed = total if tied else total - embed
+    per_layer = per_layer_embedding_bytes(tensors)
+    streamed = total - per_layer - (0 if tied else embed)
     return {
         "total_bytes": total,
         "streamed_bytes": streamed,
         "embedding_bytes": embed,
+        "per_layer_embedding_bytes": per_layer,
         "head_bytes": embed if tied else head,
         "tied_embedding": tied,
         "head_share_pct": (100.0 * (embed if tied else head) / streamed) if streamed else None,

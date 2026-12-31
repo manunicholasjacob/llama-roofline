@@ -237,8 +237,8 @@ a Hub file through HTTP range requests. Nothing is uploaded and the weights are 
 downloaded. A link to a Hub model can be shared as `?model=hf:OWNER/REPO/FILE.gguf`.
 
 The Hub's own file viewer lists tensor types too. What this adds is the on-label share, the
-bits per weight, the bytes read per token (embedding excluded, a tied output head counted)
-and the speed ceiling.
+bits per weight, the bytes read per token (embedding lookups excluded, a tied output head
+counted) and the speed ceiling.
 
 This is the `inspect` command of
 [llama-roofline](https://github.com/manunicholasjacob/llama-roofline) {version} running

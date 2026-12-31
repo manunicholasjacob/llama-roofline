@@ -26,7 +26,8 @@ STREAMED_CAVEAT = (
     "bytes-per-token is the sum of every tensor read on each token: the repeating layers "
     "and the output head. The token embedding is excluded, because decode looks up one "
     "row of it rather than streaming it, unless the model ties the embedding to the "
-    "output head, in which case it is streamed in full and counted. That is exact for a "
+    "output head, in which case it is streamed in full and counted. A per-layer token "
+    "embedding (Gemma 3n, Gemma 4 E models) is excluded too. That is exact for a "
     "dense transformer at short context and an overestimate once the KV cache grows "
     "large, or for MoE models."
 )
@@ -57,6 +58,11 @@ def _caveats(results: Dict[str, Any]) -> List[str]:
     if any((m.get("bytes_source") or "").startswith("streamed")
            for m in analysis.get("models", [])):
         standing[0] = STREAMED_CAVEAT
+    elif any("per-layer" in (m.get("bytes_source") or "")
+             for m in analysis.get("models", [])):
+        standing[0] += (" For models with a per-layer token embedding (Gemma 3n, Gemma 4 "
+                        "E models) that table is left out, because decode looks up one "
+                        "row of it per token.")
     if analysis.get("peak_read_GBs"):
         measured = (results.get("membw") or {}).get("source") == "measured"
         standing.insert(1, CEILING_CAVEAT_MEASURED if measured else CEILING_CAVEAT_SUPPLIED)
@@ -435,8 +441,13 @@ def _streamed_note(model: Dict[str, Any]) -> Optional[str]:
     gap = 100.0 * (1 - streamed / total)
     if gap < 3:
         return None
+    if s.get("per_layer_embedding_bytes"):
+        table = ("the per-layer token embedding is a row lookup" if s["tied_embedding"]
+                 else "the token embeddings are row lookups")
+    else:
+        table = "the token embedding is a row lookup"
     return (f"This model reads {streamed / 1e6:.0f} MB per token, not the "
-            f"{total / 1e6:.0f} MB the file weighs: the token embedding is a row lookup, "
+            f"{total / 1e6:.0f} MB the file weighs: {table}, "
             f"so {gap:.0f}% of the file never moves during generation. The output head "
             f"alone is {s['head_share_pct']:.0f}% of what does.")
 

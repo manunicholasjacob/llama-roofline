@@ -16,7 +16,7 @@ import struct
 import sys
 import time
 import urllib.parse
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import (SCHEMA_VERSION, __version__, advisor, bench, gguf, inspection, membw,
                remote, report, roofline, silicon, sysinfo)
@@ -191,17 +191,36 @@ def new_model_entry(path: str) -> Dict[str, Any]:
         "runs": [],
     }
     # Bytes actually read per token, when the tensor table can be parsed. Multi-part
-    # models are skipped: only the first shard is opened, so the total would be wrong.
+    # models keep the resident-size convention, so they get no "streamed" total, but a
+    # per-layer embedding table in any part still has to come off that size.
+    try:
+        tensors = [t for _, part, _ in _read_local(path) for t in part]
+    except InspectError:
+        return entry
+    per_layer = gguf.per_layer_embedding_bytes(tensors)
+    if per_layer:
+        entry["per_layer_embedding_bytes"] = per_layer
     if not SHARD_RE.match(os.path.basename(path)):
-        try:
-            tensors = gguf.read_tensors(path)
-            stream = gguf.streamed_bytes(tensors)
-        except (gguf.GGUFError, OSError, struct.error):
-            stream = None
+        stream = gguf.streamed_bytes(tensors)
         if stream:
             entry["streamed"] = stream
             entry["type_map"] = gguf.type_map(tensors)
     return entry
+
+
+def resident_bytes(entry: Dict[str, Any]) -> Tuple[Optional[int], str]:
+    """(bytes per token, where they came from) by the resident-size convention.
+
+    The whole model as llama-bench reports it, or the file size, less the per-layer token
+    embedding of Gemma 3n and Gemma 4 E models. That table can be half the file and one
+    row of it is read per token, so leaving it in would not be a rounding error.
+    """
+    size = entry.get("model_size") or entry.get("file_bytes")
+    source = "llama-bench model_size" if entry.get("model_size") else "file size"
+    per_layer = entry.get("per_layer_embedding_bytes") or 0
+    if size and size > per_layer > 0:
+        return size - per_layer, source + " less the per-layer token embedding"
+    return size, source
 
 
 def absorb_run(entry: Dict[str, Any], r: Dict[str, Any]) -> None:
@@ -312,7 +331,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                               ("build_number", "build_commit", "backends", "gpu_info", "cpu_info")}
 
             dec, pre = r.get("decode_ts"), r.get("prefill_ts")
-            bw = (dec * (entry.get("model_size") or entry.get("file_bytes") or 0) / 1e9) if dec else None
+            bw = (dec * (resident_bytes(entry)[0] or 0) / 1e9) if dec else None
             line = (f"    t={t:<3} decode {dec:7.2f} tok/s   prefill {pre or 0:8.1f} tok/s")
             if bw:
                 line += f"   {bw:6.2f} GB/s"
@@ -320,8 +339,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                     line += f"  ({100 * bw / peak:.0f}% of ceiling)"
             say(line)
 
-        entry["bytes_per_token"] = entry.get("model_size") or entry.get("file_bytes")
-        entry["bytes_source"] = "llama-bench model_size" if entry.get("model_size") else "file size"
+        entry["bytes_per_token"], entry["bytes_source"] = resident_bytes(entry)
         models.append(entry)
 
     analysis = roofline.analyze(models, peak)
@@ -637,9 +655,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
             entry["bytes_per_token"] = stream["streamed_bytes"]
             entry["bytes_source"] = "streamed tensors (GGUF tensor map)"
         else:
-            entry["bytes_per_token"] = entry.get("model_size") or entry.get("file_bytes")
-            entry["bytes_source"] = ("llama-bench model_size" if entry.get("model_size")
-                                     else "file size")
+            entry["bytes_per_token"], entry["bytes_source"] = resident_bytes(entry)
         models.append(entry)
 
     analysis = roofline.analyze(models, peak)
@@ -999,7 +1015,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="do not measure the ceiling; there will be no verdict")
     d.add_argument("--file-bytes", action="store_true",
                    help="count bytes per token as the whole model rather than the "
-                        "tensors decode actually reads. Matches what `run` reports.")
+                        "tensors decode actually reads. Matches what `run` reports, "
+                        "including leaving out a per-layer token embedding.")
     d.add_argument("--gpu-layers", type=int, default=0, metavar="N",
                    help="layers to offload (default: 0, a CPU and system-RAM answer)")
     d.add_argument("--timeout", type=float, default=3600.0, metavar="SEC")

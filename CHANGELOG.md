@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Bytes per token for Gemma 3n and the Gemma 4 E models. `per_layer_token_embd.weight` was
+  counted as read in full for every token. It is an embedding table and llama.cpp reads one
+  row of it per token, so the figure was 1.5 to 2.1 times too high in the eight files checked
+  and the ceiling computed from it too low by the same factor. For the Q4_0 build of Gemma 4
+  E2B, 2826 MB per token becomes 1504 MB. `inspect`, `diagnose`, `run`, `advise --measure`
+  and the browser inspector all use the corrected count. `inspect` prints the size of the
+  table on a new `not read` line, its JSON has a new `per_layer_embedding_bytes` key, and the
+  file size and total tensor size are still reported in full. Models without this table are
+  counted as before, and none of the results shipped with the tool used one that has it.
+
+  Thanks to the [badi](https://github.com/ahuray/badi) project, whose
+  [benchmark script](https://github.com/ahuray/badi/blob/main/evaluation/llm-bench/scripts/ceilings.py)
+  already made this correction by hand on top of this tool's output.
+
 ## [0.2.4] - 2026-12-30
 
 ### Added

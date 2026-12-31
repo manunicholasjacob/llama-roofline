@@ -102,13 +102,23 @@ result has lost the only correctness check it has.
 and sums the repeating layers plus the output head. The token embedding is excluded,
 because generating a token looks up one row of it rather than streaming the whole matrix,
 unless the model ties the embedding to the output head, in which case that one tensor is
-the output projection, is streamed in full, and is counted.
+the output projection, is streamed in full, and is counted. The per-layer token embedding
+described below is excluded in every case.
 On a 0.5B model that removes 18 to 22% of the file, and the amount removed is
 format-dependent, so it changes which format looks efficient and not just by how much.
 
 The second convention is the more accurate account of decode traffic, which is why the
 newer command uses it, and `diagnose --file-bytes` switches back when you want the two
 commands to agree.
+
+**Both leave out a per-layer token embedding.** Gemma 3n and the Gemma 4 E models store a
+second embedding table, `per_layer_token_embd.weight`, with one row per vocabulary entry.
+llama.cpp fetches it with `ggml_get_rows` (`build_inp_per_layer` in `src/models/gemma3n.cpp`
+and `src/models/gemma4.cpp`), so one row is read per token, however large the table is. In a
+Q4_0 Gemma 4 E2B it is 1321 MB of a 2841 MB file: counting it as read would give a ceiling
+about half the real one. The projections beside it (`per_layer_model_proj`, `inp_gate`,
+`proj`, and the AltUp projections of Gemma 3n) are matrix multiplications and stay counted.
+The file size and the total tensor size are still reported in full.
 
 The tensor-table parse is checked against an external result rather than against itself.
 A separate format study parsed the per-tensor type maps of eight canonical Qwen2.5-0.5B
