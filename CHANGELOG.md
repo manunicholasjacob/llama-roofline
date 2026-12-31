@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `llama-bench` cannot measure. It also skips models larger than the machine's memory, which
   a download cache is more likely to hold. Naming a file on the command line still uses it.
 
+### Changed
+- The README installs with `pipx` or a virtual environment first, and says what to do about
+  the `externally-managed-environment` error that `pip` gives on current Debian, Ubuntu and
+  Homebrew systems.
+
 ### Fixed
 - Bytes per token for Gemma 3n and the Gemma 4 E models. `per_layer_token_embd.weight` was
   counted as read in full for every token. It is an embedding table and llama.cpp reads one

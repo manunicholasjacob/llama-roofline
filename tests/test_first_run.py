@@ -206,3 +206,15 @@ def test_an_empty_search_names_the_hub_cache(home, monkeypatch, capsys):
     monkeypatch.setenv("HF_HOME", str(home / "hf"))
     assert cli.main(["diagnose"]) == 2
     assert os.path.join(str(home / "hf"), "hub") in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- the README's first steps
+
+def test_the_readme_starts_with_an_install_that_works_on_a_managed_python():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+        text = f.read()
+    first = text.index("install llama-roofline")
+    assert text[:first].endswith("pipx ")
+    assert "-m venv" in text[first:first + 700]
+    assert "externally-managed-environment" in text[first:first + 700]

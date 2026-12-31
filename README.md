@@ -24,9 +24,20 @@ decode tok/s  =  BW_eff / bytes_per_token
 you sit, in words rather than in a table of numbers.
 
 ```bash
-pip install llama-roofline
+pipx install llama-roofline
 llama-roofline diagnose
 ```
+
+Without `pipx`, use a virtual environment. If plain `pip install` answers
+`externally-managed-environment` (Debian, Ubuntu, Homebrew), this is also the way past it:
+
+```bash
+python3 -m venv ~/llama-roofline-venv
+~/llama-roofline-venv/bin/pip install llama-roofline
+~/llama-roofline-venv/bin/llama-roofline diagnose
+```
+
+On Windows, `pip install llama-roofline` works as it is.
 
 No flags, no config. It looks for your GGUF files, finds `llama-bench`, measures what your
 memory can actually sustain, benchmarks across a thread sweep, and prints this:
@@ -99,7 +110,6 @@ You can still look inside the models you already have. `inspect` reads only the 
 header, needs no `llama-bench`, and takes about a second:
 
 ```bash
-pip install llama-roofline
 llama-roofline inspect ollama:qwen2.5:7b          # any model you have pulled
 llama-roofline inspect ~/path/to/model.gguf         # LM Studio and every other GGUF
 ```
@@ -332,15 +342,17 @@ is too large a share of those files to count as read. Pass
 
 ## Install
 
-```bash
-pip install llama-roofline
-```
-
-Or as an isolated command-line tool, without touching your environment:
+As an isolated command-line tool, without touching your environment:
 
 ```bash
 pipx install llama-roofline        # or: uv tool install llama-roofline
 uvx llama-roofline inspect model.gguf   # one-off run, nothing installed
+```
+
+Or inside a virtual environment, or anywhere `pip` is allowed to install:
+
+```bash
+pip install llama-roofline
 ```
 
 Python 3.9 or newer, on Linux, macOS or Windows. That pulls in `numpy` and `matplotlib` so
