@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-31
+
 **If you measured Gemma 3n, a Gemma 4 E model or another model with a per-layer token
 embedding, measure it again.** Bytes per token was 1.4 to 2.1 times too high for the ten such
 files checked. The GB/s and the percentage of the memory ceiling were too high by the same
