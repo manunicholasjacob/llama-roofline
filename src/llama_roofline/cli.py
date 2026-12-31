@@ -506,6 +506,57 @@ MODEL_DIRS = [
 ]
 DISCOVERY_DEPTH = 2
 
+# Files that sit beside a model and are not one: a vision or audio projector, or a small
+# draft model. `llama-server -hf` downloads them on its own, with these names (sidecars in
+# llama.cpp's common/download.cpp), and llama-bench cannot measure decode on them.
+_SIDECAR_RE = re.compile(r"mmproj|^(?:mtp|dflash|eagle3|dspark)-", re.IGNORECASE)
+
+
+def hf_hub_cache() -> str:
+    """The Hugging Face hub cache, where ``llama-cli -hf`` and ``hf download`` put files.
+
+    The same variables in the same order as huggingface_hub: the cache itself, then
+    HF_HOME, then XDG_CACHE_HOME, then ~/.cache. llama.cpp (common/hf-cache.cpp) does the
+    same, except that LLAMA_CACHE comes first there. That one is not read here.
+    """
+    for var, below in (("HF_HUB_CACHE", ()), ("HUGGINGFACE_HUB_CACHE", ()),
+                       ("HF_HOME", ("hub",)), ("XDG_CACHE_HOME", ("huggingface", "hub"))):
+        base = os.environ.get(var)
+        if base:
+            return os.path.join(os.path.expandvars(os.path.expanduser(base)), *below)
+    return os.path.join(os.path.expanduser("~/.cache"), "huggingface", "hub")
+
+
+def hub_models(cache: str) -> List[str]:
+    """The GGUF models in a Hugging Face hub cache, by their readable snapshot paths.
+
+    A repository keeps its data in ``blobs``, under hash names, and one directory per
+    revision in ``snapshots`` whose files are links into it. Only snapshots are read, so a
+    blob is never counted as well as its link. When several revisions hold a file of the
+    same name, the one ``refs/main`` points at is used, or else the newest.
+    """
+    out: List[str] = []
+    for repo in sorted(glob.glob(os.path.join(glob.escape(cache), "models--*"))):
+        try:
+            with open(os.path.join(repo, "refs", "main"), encoding="utf-8") as f:
+                main = f.read().strip()
+        except (OSError, ValueError):
+            main = ""
+        revisions = [d for d in glob.glob(os.path.join(glob.escape(repo), "snapshots", "*"))
+                     if os.path.isdir(d)]
+        revisions.sort(key=lambda d: (os.path.basename(d) == main, os.path.getmtime(d)),
+                       reverse=True)
+        names = set()
+        for revision in revisions:
+            for path in sorted(glob.glob(os.path.join(glob.escape(revision), "**", "*.gguf"),
+                                         recursive=True)):
+                name = os.path.relpath(path, revision)
+                # A link whose blob is gone, or a split model with a part missing, has no size.
+                if name not in names and total_model_bytes(path) is not None:
+                    names.add(name)
+                    out.append(path)
+    return out
+
 
 def find_models(extra_dirs: Optional[List[str]] = None, limit: int = 200,
                 defaults: bool = True) -> List[str]:
@@ -531,6 +582,10 @@ def find_models(extra_dirs: Optional[List[str]] = None, limit: int = 200,
     seen = set()
 
     def add(path: str) -> None:
+        name = os.path.basename(path)
+        m = SHARD_RE.match(name)
+        if (m and m.group("idx") != "00001") or _SIDECAR_RE.search(name):
+            return
         key = file_identity(path)
         if os.path.isfile(path) and key not in seen:
             seen.add(key)
@@ -547,13 +602,24 @@ def find_models(extra_dirs: Optional[List[str]] = None, limit: int = 200,
             dirnames[:] = [d for d in dirnames if not d.startswith(".")]
             for fn in sorted(filenames):
                 if fn.lower().endswith(".gguf"):
-                    m = SHARD_RE.match(fn)
-                    if m and m.group("idx") != "00001":
-                        continue
                     add(os.path.join(dirpath, fn))
             if len(found) >= limit:
                 return found
+    if defaults:
+        for path in hub_models(hf_hub_cache()):
+            add(path)
     return found
+
+
+def that_fit_in_memory(paths: List[str], ram_bytes: Optional[int]) -> List[str]:
+    """The models smaller than physical memory, or all of them if that leaves none.
+
+    A larger one is read from disk while it runs, so it would take very long and say
+    nothing about memory. It can still be named on the command line.
+    """
+    if not ram_bytes:
+        return paths
+    return [p for p in paths if (total_model_bytes(p) or 0) < ram_bytes] or paths
 
 
 def spread_selection(paths: List[str], count: int) -> List[str]:
@@ -603,9 +669,13 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
                 "  Pass one:            llama-roofline diagnose path/to/model.gguf\n"
                 "  Or point at a set:   llama-roofline diagnose ~/models\n"
                 "  Or set LLAMA_MODELS to the directory that holds them.\n"
-                "  Searched: " + ", ".join(MODEL_DIRS))
+                "  Searched: " + ", ".join(MODEL_DIRS + [hf_hub_cache()]))
             return 2
-        paths = spread_selection(candidates, DIAGNOSE_MAX_MODELS)
+        fitting = that_fit_in_memory(candidates, sysinfo.total_ram_bytes())
+        if len(fitting) < len(candidates):
+            say(f"leaving out {len(candidates) - len(fitting)} model(s) larger than this "
+                "machine's memory")
+        paths = spread_selection(fitting, DIAGNOSE_MAX_MODELS)
         say(f"found {len(candidates)} model(s), using {len(paths)}: "
             + ", ".join(os.path.basename(p) for p in paths))
 

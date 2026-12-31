@@ -113,3 +113,96 @@ def test_diagnose_next_to_a_models_directory_measures_the_model_once(
     out = capsys.readouterr().out
     assert "found 1 model(s), using 1: a.gguf" in out
     assert "THE ROOFLINE" not in out
+
+
+# ---------------------------------------------------------------- the hub cache
+
+def hub_file(hub, repo, name, revision="rev1", blob=None, main=True):
+    """One file as huggingface_hub stores it: a blob, and a snapshot link to the blob."""
+    root = hub / ("models--" + repo.replace("/", "--"))
+    target = write_model(root / "blobs" / (blob or f"hash-of-{name}-{revision}"))
+    if main:
+        (root / "refs").mkdir(exist_ok=True)
+        (root / "refs" / "main").write_text(revision)
+    path = root / "snapshots" / revision / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.symlink_to(os.path.relpath(target, path.parent))
+    except OSError:  # Windows without the privilege: the hub library moves the blob here
+        target.rename(path)
+    return path
+
+
+@pytest.mark.parametrize("var,below", [
+    (None, ".cache/huggingface/hub"), ("XDG_CACHE_HOME", "huggingface/hub"),
+    ("HF_HOME", "hub"), ("HUGGINGFACE_HUB_CACHE", "."), ("HF_HUB_CACHE", ".")])
+def test_the_hub_cache_is_searched_where_the_environment_puts_it(
+        home, monkeypatch, var, below):
+    base = home if var is None else home / "elsewhere" / "deep" / "down"
+    if var:
+        monkeypatch.setenv(var, str(base))
+    model = hub_file(base / below, "org/repo", "a-Q8_0.gguf")
+    assert [os.path.normpath(p) for p in cli.find_models()] == [str(model)]
+
+
+def test_the_more_specific_cache_variable_wins(home, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(home / "xdg"))
+    monkeypatch.setenv("HF_HOME", str(home / "hf"))
+    assert cli.hf_hub_cache() == os.path.join(str(home / "hf"), "hub")
+    monkeypatch.setenv("HF_HUB_CACHE", "~/hub")
+    assert os.path.normpath(cli.hf_hub_cache()) == str(home / "hub")
+
+
+def test_the_current_revision_of_a_hub_file_is_used_once(home):
+    hub = home / ".cache" / "huggingface" / "hub"
+    hub_file(hub, "org/repo", "a.gguf", "old", main=False)
+    new = hub_file(hub, "org/repo", "a.gguf", "new")
+    hub_file(hub, "org/repo", "a.gguf", "later", main=False)
+    hub_file(hub, "org/repo", "only-in-old.gguf", "old", main=False)
+    found = cli.find_models()
+    assert str(new) in [os.path.normpath(p) for p in found]
+    assert sorted(os.path.basename(p) for p in found) == ["a.gguf", "only-in-old.gguf"]
+
+
+def test_a_hub_model_linked_from_the_models_directory_is_found_once(home):
+    path = hub_file(home / ".cache" / "huggingface" / "hub", "org/repo", "a.gguf")
+    (home / "models").mkdir()
+    link(os.link, os.path.realpath(path), home / "models" / "mine.gguf")
+    assert [os.path.basename(p) for p in cli.find_models()] == ["mine.gguf"]
+
+
+def test_a_split_hub_model_needs_all_its_parts(home):
+    hub = home / ".cache" / "huggingface" / "hub"
+    for i in (1, 2):
+        hub_file(hub, "org/whole", f"Q4/m-{i:05d}-of-00002.gguf")
+    hub_file(hub, "org/partial", "n-00001-of-00002.gguf")
+    assert [os.path.basename(p) for p in cli.find_models()] == ["m-00001-of-00002.gguf"]
+
+
+def test_projectors_and_draft_models_are_not_picked(home):
+    hub = home / ".cache" / "huggingface" / "hub"
+    for name in ("m-Q4_0.gguf", "mmproj-m-Q8_0.gguf", "mtp-m-Q8_0.gguf", "eagle3-m.gguf"):
+        hub_file(hub, "org/repo", name)
+    write_model(home / "models" / "x.mmproj-f16.gguf")
+    assert [os.path.basename(p) for p in cli.find_models()] == ["m-Q4_0.gguf"]
+
+
+def test_a_model_larger_than_memory_is_not_picked(home, fake_bench, monkeypatch, capsys):
+    hub = home / ".cache" / "huggingface" / "hub"
+    hub_file(hub, "org/repo", "small.gguf")
+    big = hub_file(hub, "org/repo", "big.gguf")
+    with open(big, "ab") as f:
+        f.truncate(3_000_000)
+    monkeypatch.setattr(cli.sysinfo, "total_ram_bytes", lambda: 2_000_000)
+    assert cli.main(["diagnose", "--threads", "1", "--peak-bw", "10"]) == 0
+    out = capsys.readouterr().out
+    assert "leaving out 1 model(s) larger" in out
+    assert "found 2 model(s), using 1: small.gguf" in out
+    # Named on the command line, or with nothing smaller to use, it is measured.
+    assert cli.that_fit_in_memory([str(big)], 2_000_000) == [str(big)]
+
+
+def test_an_empty_search_names_the_hub_cache(home, monkeypatch, capsys):
+    monkeypatch.setenv("HF_HOME", str(home / "hf"))
+    assert cli.main(["diagnose"]) == 2
+    assert os.path.join(str(home / "hf"), "hub") in capsys.readouterr().err

@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `diagnose` with no arguments also searches the Hugging Face hub cache, where
+  `llama-cli -hf`, `llama-server -hf` and `hf download` now put their files. `HF_HUB_CACHE`,
+  `HF_HOME` and `XDG_CACHE_HOME` are respected. Each model is listed once by its readable
+  name, not again as a blob or as an older revision.
+- `diagnose` with no arguments skips the vision projectors (`mmproj`) and draft models
+  (`mtp-`, `dflash-`, `eagle3-`, `dspark-`) that llama.cpp downloads beside a model, which
+  `llama-bench` cannot measure. It also skips models larger than the machine's memory, which
+  a download cache is more likely to hold. Naming a file on the command line still uses it.
+
 ### Fixed
 - Bytes per token for Gemma 3n and the Gemma 4 E models. `per_layer_token_embd.weight` was
   counted as read in full for every token. It is an embedding table and llama.cpp reads one
