@@ -316,6 +316,17 @@ def test_the_readme_starts_with_an_install_that_works_on_a_managed_python():
     assert text[:first].endswith("pipx ")
     assert "-m venv" in text[first:first + 700]
     assert "externally-managed-environment" in text[first:first + 700]
+    # Neither is there on a fresh Debian or Ubuntu.
+    assert "sudo apt install pipx" in text[first:first + 700]
+    assert text.index("sudo apt install python3-venv") < text.index("-m venv")
+
+
+def test_no_report_says_that_the_whole_model_is_read(home, fake_bench, capsys):
+    write_model(home / "models" / "a.gguf", rows=100_000)
+    assert cli.main(["diagnose", "--threads", "1", "--peak-bw", "0.08"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Yes. Decode is memory-bandwidth-bound" in out
+    assert "Every token reads the weights it uses out of RAM again" in out
 
 
 # ---------------------------------------------------------------- nothing measured

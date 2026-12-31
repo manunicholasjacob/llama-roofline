@@ -11,8 +11,9 @@
 [![Docs](https://img.shields.io/badge/docs-site-orange.svg)](https://manunicholasjacob.com/llama-roofline/)
 [![GGUF Inspector](https://img.shields.io/badge/GGUF%20Inspector-in%20your%20browser-orange.svg)](https://manunicholasjacob.com/llama-roofline/inspector.html)
 
-When a local LLM generates text one token at a time, it has to read **every weight in the
-model, from memory, for every single token**. Nothing is reused. That makes token
+When a local LLM generates text one token at a time, it has to read **the weights it uses,
+from memory, again for every single token**. In most models that is nearly all of them, and
+nothing is reused from one token to the next. That makes token
 generation a memory-bandwidth problem, not a compute problem, and it means your tokens per
 second are governed by a single equation:
 
@@ -28,10 +29,12 @@ pipx install llama-roofline
 llama-roofline diagnose
 ```
 
-Without `pipx`, use a virtual environment. If plain `pip install` answers
-`externally-managed-environment` (Debian, Ubuntu, Homebrew), this is also the way past it:
+No `pipx` yet? `sudo apt install pipx` on Debian and Ubuntu, `brew install pipx` with
+Homebrew, then `pipx ensurepath` and a new terminal. Or use a virtual environment. If plain
+`pip install` answers `externally-managed-environment`, either one is the way past it:
 
 ```bash
+sudo apt install python3-venv     # Debian and Ubuntu only
 python3 -m venv ~/llama-roofline-venv
 ~/llama-roofline-venv/bin/pip install llama-roofline
 ~/llama-roofline-venv/bin/llama-roofline diagnose
@@ -56,9 +59,9 @@ memory can actually sustain, benchmarks across a thread sweep, and prints this:
   Yes. Decode is memory-bandwidth-bound, at 78% of what this machine
   sustains.
 
-  Every token reads the whole model out of RAM, and at this utilisation
-  the cores are mostly waiting for it. A faster CPU changes nothing
-  here. Fewer bytes does.
+  Every token reads the weights it uses out of RAM again, and at this
+  utilisation the cores are mostly waiting for them. A faster CPU
+  changes nothing here. Fewer bytes does.
 
   For qwen3b-q4km the ceiling on this machine is about 28 tok/s. You
   measured 21.9 at 8 threads.
@@ -95,14 +98,28 @@ memory can actually sustain, benchmarks across a thread sweep, and prints this:
     taking each model at its own best thread count
 ```
 
-That is a real run on a real laptop, trimmed of its caveats section, which is printed and
-is not optional.
+The numbers are from a real run on a real laptop, in the wording of the current version and
+trimmed of the caveats section, which is printed and is not optional.
 
 The line worth staring at is the thread one. Setting `-t 20` on a 20-thread machine looks
 free. It cost a quarter of the decode throughput.
 
 `diagnose` also writes `diagnosis.md`, which is the same thing shaped for pasting into an
 issue or a forum thread when you want someone to look at your numbers.
+
+### Which models it uses
+
+Without arguments, `diagnose` looks in the current directory, `./models`, `~/models`, the
+LM Studio and llama.cpp directories, `$LLAMA_MODELS`, and the Hugging Face cache where
+`llama-cli -hf` and `hf download` put their files (`LLAMA_CACHE`, `HF_HUB_CACHE`, `HF_HOME`
+and `XDG_CACHE_HOME` are respected). It picks up to three, spread over the range of sizes,
+and prints which. It leaves out, and counts, files that are not text models (projectors,
+encoders, draft and image models) and models larger than the machine's memory, which would
+be read from disk. To choose yourself, name the files, and any size is accepted:
+
+```bash
+llama-roofline diagnose small.gguf large.gguf
+```
 
 ### Use Ollama or LM Studio and have no llama.cpp build?
 
@@ -243,8 +260,8 @@ lookup rather than a stream, so file size overstates what decode actually reads,
 22% on these files. Gemma 3n and the Gemma 4 E models carry a second, larger lookup
 table, the per-layer token embedding, which is about a third to a half of the file. It is
 left out of the per-token figure too, and so are the position table of GPT-2 and StarCoder
-and the multi-token-prediction layers some models ship, which llama.cpp does not load by
-default. `inspect` prints the size of each on a line of its own.
+and the multi-token-prediction layers some models ship, which current llama.cpp does not load
+by default. `inspect` prints the size of each on a line of its own.
 
 ## The longer path
 
@@ -326,9 +343,9 @@ looks efficient.
 `run` keeps the older convention, the model's resident size as `llama-bench` reports it,
 because that is what the reported fits this tool reproduces were computed with, and a
 tool that quietly stops reproducing its own reference result is not worth much. It takes
-off only the per-layer token embedding of Gemma 3n and Gemma 4 E models, which is too large
-a share of those files to count as read, and multi-token-prediction layers, which are not
-loaded. Pass `--file-bytes` to `diagnose` if you want the two to agree.
+off only two things: a per-layer token embedding, which is a quarter to a half of the files
+that have one (Gemma 3n, Gemma 4 E models, Qwen3.8 Flash Next), and multi-token-prediction
+layers, which are not loaded. Pass `--file-bytes` to `diagnose` if you want the two to agree.
 
 ## Output
 

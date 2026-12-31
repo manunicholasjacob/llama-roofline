@@ -1,0 +1,48 @@
+repository,file,revision,architecture,parts,left_out,bytes_per_token_0_2_4,bytes_per_token_0_2_5
+ggml-org/gemma-3n-E2B-it-GGUF,gemma-3n-E2B-it-Q8_0.gguf,989cffaba23976934324f5e3abfabe31b30eb73b,gemma3n,1,per-layer embedding,4781554048,2642459008
+ggml-org/gemma-3n-E4B-it-GGUF,gemma-3n-E4B-it-Q8_0.gguf,ee0f0cb58a4b9d5b48dd55b576db22eeeeecdd7e,gemma3n,1,per-layer embedding,7346726848,4851115968
+ggml-org/gemma-4-E2B-it-GGUF,gemma-4-E2B-it-Q4_0.gguf,2a8538c2e2d4687953a86c422c7c623cfd022880,gemma4,1,per-layer embedding,2825664652,1504458892
+ggml-org/gemma-4-E2B-it-GGUF,gemma-4-E2B-it-Q8_0.gguf,2a8538c2e2d4687953a86c422c7c623cfd022880,gemma4,1,per-layer embedding,4951677068,2456066188
+ggml-org/gemma-4-E4B-it-GGUF,gemma-4-E4B-it-Q4_0.gguf,8903cb408c7df39cde2ed15fac397e6d7be92951,gemma4,1,per-layer embedding,4574983336,2989536424
+unsloth/gemma-3n-E4B-it-GGUF,gemma-3n-E4B-it-Q4_K_M.gguf,90fa8b0e431faeae50c305828bc260d6f71720e1,gemma3n,1,per-layer embedding,4532488128,2770880448
+unsloth/gemma-4-E2B-it-GGUF,gemma-4-E2B-it-Q4_K_M.gguf,0314792d7f1f7e229411f620751375812bb9faf2,gemma4,1,per-layer embedding,3090917516,1476110476
+unsloth/gemma-4-E4B-it-GGUF,gemma-4-E4B-it-Q4_K_M.gguf,bfc15c382204943c3a8fff0c750b94ae2364d7a3,gemma4,1,per-layer embedding,4961343656,3023575208
+unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF,NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q2_K_XL.gguf,b738967d6da3441a7d1c71fcec15e49e32e16ecd,gemma4,1,per-layer embedding,3726272680,2140825768
+unsloth/Qwen3.8-Flash-Next-GGUF,Q8_0/Qwen3.8-Flash-Next-Q8_0-00001-of-00006.gguf,f5d175de2cf7f720d45d6064019a81fcf056e986,qwen4exp,6,per-layer embedding,187538577920,133138316800
+DevQuasar-9/bigcode.starcoderbase-7b-GGUF,bigcode.starcoderbase-7b.Q4_K_M.gguf,ecf645b6c93ddbdcf2ae7d0a5eac946d04c291c4,starcoder,1,position table,4752320512,4618102784
+mradermacher/gpt2-GGUF,gpt2.Q4_K_M.gguf,0cda0c2b1459ccd32256c6ddde9d230934112c1c,gpt2,1,position table,89372502,86226774
+mradermacher/gpt2-xl-GGUF,gpt2-xl.Q4_K_M.gguf,a6a1b25a992d7541b185b0cd1227b47311f4eab6,gpt2,1,position table,1134716900,1128163300
+mradermacher/starcoderbase-1b-taco-GGUF,starcoderbase-1b-taco.Q4_K_M.gguf,7d793ba442c76a5a3daf3e672355c910123faffd,starcoder,1,position table,791258768,724149904
+bartowski/Hy3-GGUF,Hy3-Q4_K_M/Hy3-Q4_K_M-00001-of-00005.gguf,3ee5a3c4d76226edd9cdaec017969d24b589b64e,hy_v3,5,prediction layers,181874668544,179761048832
+DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF,Qwen3.5-9B-The-Defiant-Fable-Uncnr-Heretic-NEO-MAX-MTP-Q4_K_M.gguf,44338b9e1de418f4b7452a8289159d6ae48774cb,qwen35,1,prediction layers,6396874752,6245894144
+DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF,Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q4_K_M.gguf,b94ea1674d0099bf143034b94eaaa4e81e113406,qwen35,1,prediction layers,17772417024,17321097216
+LGAI-EXAONE/K-EXAONE-236B-A23B-GGUF,K-EXAONE-236B-A23B-Q4_K_M.gguf,5bd0394e4f42c00df63e207b9c434387523a6b77,exaone-moe,1,prediction layers,142934286848,142606073344
+unsloth/GLM-4.5-Air-GGUF,GLM-4.5-Air-Q2_K.gguf,506d64aa8c5cfe9dbbf00bc7a15739438f83204d,glm4moe,1,prediction layers,45109058560,43641993728
+unsloth/GLM-4.6-GGUF,Q4_K_M/GLM-4.6-Q4_K_M-00001-of-00005.gguf,c4c3a96aa300f9c363994c1613aa590912fa0f77,glm4moe,5,prediction layers,215136744704,212560752256
+unsloth/Qwen3.6-35B-A3B-MTP-GGUF,Qwen3.6-35B-A3B-UD-Q4_K_M.gguf,5bc3e238d916f48a861bac2f8a1990a0e9b7e98d,qwen35moe,1,prediction layers,22112051712,21583194624
+bartowski/Llama-3.2-1B-Instruct-GGUF,Llama-3.2-1B-Instruct-Q4_K_M.gguf,067b946cf014b7c697f3654f621d577a3e3afd1c,llama,1,none,799862912,799862912
+bartowski/Meta-Llama-3.1-8B-Instruct-GGUF,Meta-Llama-3.1-8B-Instruct-Q3_K_M.gguf,bf5b95e96dac0462e2a09145ec66cae9a3f12067,llama,1,none,3785351424,3785351424
+ggml-org/gemma-3-1b-it-GGUF,gemma-3-1b-it-Q4_K_M.gguf,f9c28bcd85737ffc5aef028638d3341d49869c27,gemma3,1,none,799525120,799525120
+ggml-org/gemma-4-26B-A4B-it-GGUF,gemma-4-26B-A4B-it-Q4_0.gguf,1ca99aae748b4b01f609fa51eb23682ee5f00b85,gemma4,1,none,14602321016,14602321016
+ggml-org/gpt-oss-20b-GGUF,gpt-oss-20b-MXFP4.gguf,41e8a94d15d62070b36cf4553a0250717ecf46b8,gpt-oss,1,none,11481229056,11481229056
+ggml-org/MiMo-V2.6-Flash-RL-GGUF,MiMo-V2.6-Flash-RL-Q2_K-00001-of-00002.gguf,1220766716ad53d4121358d60c878fe30cd9c94c,mimo2,2,none,125695959808,125695959808
+ggml-org/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF,NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q4_0.gguf,75d8aba6a80eb9481ae3802f39ed8abb06d6e2e0,nemotron_h_moe,1,none,18515854080,18515854080
+ggml-org/SmolLM3-3B-GGUF,SmolLM3-Q4_K_M.gguf,4965cb60b150737b68a0408c36aeefb65078f894,smollm3,1,none,1907462144,1907462144
+ggml-org/Step-3.5-Flash-GGUF,Step-3.5-Flash-Q4_K.gguf,c439ad64d667632f3e1507757cbe225b6a46e6b8,step35,1,none,118408049152,118408049152
+HuggingFaceTB/SmolLM2-360M-Instruct-GGUF,smollm2-360m-instruct-q8_0.gguf,593b5a2e04c8f3e4ee880263f93e0bd2901ad47f,llama,1,none,384618240,384618240
+inclusionAI/Ling-mini-2.0-GGUF,Ling-mini-2.0-Q4_K_M.gguf,eaf4868610e601298e6f00381b2f7e6946a0e432,bailingmoe2,1,none,9724001280,9724001280
+microsoft/Phi-3-mini-4k-instruct-gguf,Phi-3-mini-4k-instruct-q4.gguf,a64113399c2f6b8ad3e11c394733a2ddadaa7f33,phi3,1,none,2337086976,2337086976
+mradermacher/mpt-7b-instruct-GGUF,mpt-7b-instruct.Q4_K_M.gguf,8247c6cad3194b961ca9df07c46e2d8a1649a751,mpt,1,none,4272545792,4272545792
+QuantFactory/starcoder2-3b-GGUF,starcoder2-3b.Q4_K_M.gguf,1408543fccd214a5980b16d6d01200001d82193a,starcoder2,1,none,1886158848,1886158848
+Qwen/Qwen2.5-0.5B-Instruct-GGUF,qwen2.5-0.5b-instruct-q3_k_m.gguf,9217f5db79a29953eb74d5343926648285ec7e67,qwen2,1,none,349518336,349518336
+Qwen/Qwen2.5-0.5B-Instruct-GGUF,qwen2.5-0.5b-instruct-q4_k_m.gguf,9217f5db79a29953eb74d5343926648285ec7e67,qwen2,1,none,391859712,391859712
+Qwen/Qwen3-0.6B-GGUF,Qwen3-0.6B-Q8_0.gguf,23749fefcc72300e3a2ad315e1317431b06b590a,qwen3,1,none,633495552,633495552
+TheBloke/Mistral-7B-Instruct-v0.2-GGUF,mistral-7b-instruct-v0.2.Q4_K_M.gguf,3a6fbf4a41a1d52e415a4958cde6856d34b2db93,llama,1,none,4293976064,4293976064
+unsloth/DeepSeek-V3.2-GGUF,Q4_K_M/DeepSeek-V3.2-Q4_K_M-00001-of-00009.gguf,a787696863bafd5c736955ef81cc869a0bf6178a,deepseek2,9,none,404871446528,404871446528
+unsloth/GLM-4.6V-Flash-GGUF,GLM-4.6V-Flash-Q4_K_M.gguf,c78a0727cb5ee489db2f218a212f613943023ee8,glm4,1,none,5808062464,5808062464
+unsloth/GLM-4.7-Flash-GGUF,GLM-4.7-Flash-Q4_K_M.gguf,0d32489ecb9db6d2a4fc93bd27ef01519f95474d,deepseek2,1,none,18124442112,18124442112
+unsloth/MiMo-V2-Flash-GGUF,Q4_K_M/MiMo-V2-Flash-Q4_K_M-00001-of-00004.gguf,04c761fbebcf4f3239b1cfdafec85533dcc0dea3,mimo2,4,none,186440770304,186440770304
+unsloth/Qwen3.5-4B-GGUF,Qwen3.5-4B-Q4_K_M.gguf,e87f176479d0855a907a41277aca2f8ee7a09523,qwen35,1,none,2729969664,2729969664
+unsloth/Qwen3.5-9B-GGUF,Qwen3.5-9B-Q4_K_M.gguf,3885219b6810b007914f3a7950a8d1b469d598a5,qwen35,1,none,5097424896,5097424896
+unsloth/Qwen3.6-27B-GGUF,Qwen3.6-27B-Q4_K_M.gguf,82d411acf4a06cfb8d9b073a5211bf410bfc29bf,qwen35,1,none,16091088896,16091088896
+unsloth/Qwen3.6-35B-A3B-GGUF,Qwen3.6-35B-A3B-UD-Q4_K_M.gguf,a483e9e6cbd595906af30beda3187c2663a1118c,qwen35moe,1,none,21583194624,21583194624

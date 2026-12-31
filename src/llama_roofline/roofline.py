@@ -4,8 +4,9 @@ The model, in one line:
 
     decode tok/s  =  BW_eff / bytes_per_token
 
-For a dense transformer every generated token requires reading every weight once, so
-bytes_per_token is essentially the model's resident size. Fitting a single BW_eff across
+For a dense transformer every generated token requires reading nearly every weight once, so
+bytes_per_token is close to the model's resident size (gguf.streamed_bytes has the parts
+that are only looked up, which are half the file in some models). Fitting a single BW_eff across
 models of different sizes tests that claim: if it holds, the points fall on a hyperbola
 and BW_eff comes out close to the machine's measured memory ceiling.
 

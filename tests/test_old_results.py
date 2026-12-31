@@ -11,8 +11,10 @@ import os
 import shutil
 
 import pytest
-from test_first_run import fake_bench  # noqa: F401 (a fixture)
-from test_first_run import write_model
+from test_first_run import (
+    fake_bench,  # noqa: F401 (a fixture)
+    write_model,
+)
 
 from llama_roofline import cli, report
 
@@ -62,7 +64,7 @@ def test_the_markdown_report_and_the_terminal_both_warn(saved, tmp_path, capsys)
     ("gpt2", True, False),  # `run` counts the position table, then and now
     ("llama", False, False), (None, False, False)])
 def test_only_models_that_can_be_affected_are_named(arch, diagnosed, ran):
-    for name, expected in zip(SAVED, (diagnosed, ran)):
+    for name, expected in ((SAVED[0], diagnosed), (SAVED[1], ran)):
         with open(os.path.join(DATA, name), encoding="utf-8") as f:
             results = json.load(f)
         for m in results["analysis"]["models"]:

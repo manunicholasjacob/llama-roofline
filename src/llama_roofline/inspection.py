@@ -155,8 +155,8 @@ def render_text(r: Dict[str, Any], version: str, show_tensors: bool = False,
                                               "table, never read in full."),
                 ("position_embedding_bytes", "position embedding. It is a lookup table: "
                                              "one row is read per token."),
-                ("nextn_bytes", "multi-token-prediction (NextN) layers, which llama.cpp "
-                                "does not load by default.")):
+                ("nextn_bytes", "multi-token-prediction (NextN) layers, which current "
+                                "llama.cpp does not load by default.")):
             if r[key]:
                 _field(out, "not read", f"{r[key] / 1e6:.0f} MB of {what}")
         out.append(f"  output head: {r['head_bytes'] / 1e6:.0f} MB, "

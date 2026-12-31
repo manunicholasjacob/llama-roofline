@@ -4,9 +4,10 @@ What the tool measures, how, and where it stops being true.
 
 ## 1. The model
 
-A dense transformer generating tokens one at a time has to read every weight from memory
-for every token it produces. There is no reuse to exploit: a single token's forward pass
-touches each weight exactly once, so the arithmetic intensity of decode is close to one
+A dense transformer generating tokens one at a time has to read its weights from memory
+for every token it produces: all of them, except for tables that are only looked up
+(section 4). There is no reuse to exploit: a single token's forward pass touches each weight
+it uses exactly once, so the arithmetic intensity of decode is close to one
 multiply-accumulate per weight loaded. That is deep in the memory-bound region of a
 roofline diagram, and it means throughput is set by how fast bytes arrive:
 
@@ -123,9 +124,9 @@ The file size and the total tensor size are still reported in full.
 
 **Both leave out multi-token-prediction layers.** GLM 4.5, the MTP builds of Qwen 3.5 and
 others store one or more extra blocks (`blk.N.nextn.*` and the rest of block `N`) that guess
-the token after next for speculative decoding. llama.cpp does not load them unless asked to
-(`load_mtp` in `llama_model_default_params` is false), and ordinary decode does not run
-them, but `model_size` in llama-bench's JSON includes them. With speculative decoding
+the token after next for speculative decoding. Current llama.cpp does not load them unless
+asked to (`load_mtp` in `llama_model_default_params` is false, since pull request 26296 in
+July 2026), and ordinary decode does not run them in any version, but `model_size` in llama-bench's JSON includes them. With speculative decoding
 switched on they are read, and this tool does not model that.
 
 The tensor-table parse is checked against an external result rather than against itself.

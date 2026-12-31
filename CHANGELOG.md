@@ -6,32 +6,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**If you measured Gemma 3n, a Gemma 4 E model or another model with a per-layer token
+embedding, measure it again.** Bytes per token was 1.4 to 2.1 times too high for the ten such
+files checked. The GB/s and the percentage of the memory ceiling were too high by the same
+factor, so "decode is memory-bandwidth-bound" may have been the wrong answer, and the ceiling
+in tokens per second was too low. A roofline fitted across several models is skewed if one of
+them was such a model. In the other files that were wrong, the error was up to 9% (GPT-2 and
+StarCoder) and up to 3.4% (models with multi-token-prediction layers).
+
+Affected: `run` in every version up to 0.2.4; `inspect`, `diagnose` and `advise --measure`
+from 0.2.0 to 0.2.4; and the browser inspector until this release. `run` never took the
+position table of GPT-2 and StarCoder off, and still does not. A saved results file cannot be
+corrected, because it does not list the tensors. `report` now names the models to measure
+again, where the file recorded their architecture.
+
 ### Added
 - `diagnose` with no arguments also searches the Hugging Face hub cache, where
-  `llama-cli -hf`, `llama-server -hf` and `hf download` now put their files. `HF_HUB_CACHE`,
-  `HF_HOME` and `XDG_CACHE_HOME` are respected. Each model is listed once by its readable
-  name, not again as a blob or as an older revision.
-- `diagnose` with no arguments skips the vision projectors (`mmproj`) and draft models
-  (`mtp-`, `dflash-`, `eagle3-`, `dspark-`) that llama.cpp downloads beside a model, which
-  `llama-bench` cannot measure. It also skips models larger than the machine's memory, which
-  a download cache is more likely to hold. Naming a file on the command line still uses it.
+  `llama-cli -hf`, `llama-server -hf` and `hf download` now put their files. `LLAMA_CACHE`,
+  `HF_HUB_CACHE`, `HF_HOME` and `XDG_CACHE_HOME` are respected. Each model is listed once by
+  its readable name, not again as a blob or as an older revision.
+- When it searches by itself, `diagnose` leaves out GGUF files that are not text models:
+  projectors, draft models, encoders, image and speech models, adapters and importance
+  matrices. It goes by the architecture in the header and by the names llama.cpp gives the
+  files it downloads beside a model, and prints how many it left out.
+- When it searches by itself, `diagnose` leaves out models larger than the machine's memory,
+  in whichever directory they are, and prints how many. If every model is larger it uses them
+  and says so. A file named on the command line is measured whatever it is.
+- Results files record how bytes were counted (`bytes_accounting`). `report` on a file from
+  0.2.4 or earlier prints the caveat that was true of it, and names the models to measure
+  again. `report --reanalyze` keeps the version that made the measurement as `measured_with`.
+- Names and exact sizes for the ggml tensor types `F8_E4M3` and `PTQ1_0`.
 
 ### Changed
-- The README installs with `pipx` or a virtual environment first, and says what to do about
-  the `externally-managed-environment` error that `pip` gives on current Debian, Ubuntu and
+- `streamed_bytes`, in the JSON of `inspect` and `diagnose` and from
+  `gguf.streamed_bytes()`, no longer includes the per-layer token embedding, the position
+  table or multi-token-prediction layers. `bytes_per_token` follows it. If you subtract any
+  of these yourself, remove that step, or they come off twice.
+- The README and the reports no longer say that every token reads the whole model. It reads
+  the weights it uses, which is nearly all of them in most models and about half in some.
+- The README installs with `pipx` or a virtual environment first and says how to get either
+  one. Plain `pip` answers `externally-managed-environment` on current Debian, Ubuntu and
   Homebrew systems.
 
 ### Fixed
 - Bytes per token for Gemma 3n, the Gemma 4 E models and others built like them.
   `per_layer_token_embd.weight` was counted as read in full for every token. It is an
   embedding table and llama.cpp only looks up rows in it, one per token in the Gemma models,
-  so the figure was 1.4 to 2.1 times too high in the ten files checked and the ceiling
-  computed from it too low by the same factor. For the Q4_0 build of Gemma 4 E2B, 2826 MB
-  per token becomes 1504 MB. `inspect`, `diagnose`, `run`, `advise --measure`
-  and the browser inspector all use the corrected count. `inspect` prints the size of the
-  table on a new `not read` line, its JSON has a new `per_layer_embedding_bytes` key, and the
-  file size and total tensor size are still reported in full. None of the results shipped
-  with the tool used a model that has this table.
+  so the figure was too high. For the Q4_0 build of Gemma 4 E2B, 2826 MB per token becomes
+  1504 MB. `inspect`, `diagnose`, `run`, `advise --measure` and the browser inspector all use
+  the corrected count. `inspect` prints the size of the table on a new `not read` line, its
+  JSON has a new `per_layer_embedding_bytes` key, and the file size and total tensor size are
+  still reported in full. None of the results shipped with the tool used a model that has
+  this table.
 
   Thanks to the [badi](https://github.com/ahuray/badi) project, whose
   [benchmark script](https://github.com/ahuray/badi/blob/main/evaluation/llm-bench/scripts/ceilings.py)
@@ -42,16 +68,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     models, is a row lookup in llama.cpp. `inspect`, `diagnose` and `advise --measure` leave
     it out. `run` still counts it, as it does the token embedding.
   - Multi-token-prediction (NextN) layers, which GLM 4.5 and 4.6, Hy3, K-EXAONE and the MTP
-    builds of Qwen 3.5 and 3.6 carry after their ordinary layers. llama.cpp does not load
-    them unless asked to. Every command leaves them out, `run` included. `llama-roofline`
+    builds of Qwen 3.5 and 3.6 carry after their ordinary layers. Current llama.cpp does not
+    load them unless asked to (since
+    [#26296](https://github.com/ggml-org/llama.cpp/pull/26296), July 2026), and ordinary
+    decode does not use them in any version. Every command leaves them out, `run` included. `llama-roofline`
     does not measure decoding with these layers switched on, which does read them.
 
   `inspect` prints a `not read` line for each, and its JSON has the new keys
   `position_embedding_bytes` and `nextn_bytes`.
 
-  Every file that changed among the 49 public files checked for this release, in MB per
-  token. The others give the same figure as 0.2.4. Mixture-of-experts figures (marked MoE)
-  are still upper bounds.
+  Every file that changed among the 47 public files checked for this release, in MB per
+  token. The other 26 give the same figure as 0.2.4. Mixture-of-experts figures (marked MoE)
+  are still upper bounds. The full list, with repositories, revisions and exact byte counts,
+  is in [docs/bytes-per-token-0.2.5.csv](docs/bytes-per-token-0.2.5.csv).
 
   | file | reason | 0.2.4 | now |
   |---|---|---:|---:|
@@ -84,6 +113,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   overlap, for example when it was started in the directory that holds `models`. Each file
   is now used once, however many paths, symlinks or hard links lead to it, and the same goes
   for models named on the command line.
+- `diagnose`, `run` and `advise --measure` size tensors of a type this version does not know
+  from their offsets, as `inspect` already did. Until now they fell back to the size of the
+  whole file for such a model.
+- A symlink to the first part of a split model, under another name or in another directory,
+  now leads to the model. llama.cpp cannot open it through the link.
 - No fit is printed unless at least two of the models read a different number of bytes per
   token. The duplicate above used to produce a "fit across 2 models" with an R^2 of 0.
 - When every benchmark fails, `diagnose` no longer calls the report "the shareable one". It

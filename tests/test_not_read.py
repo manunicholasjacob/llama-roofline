@@ -65,7 +65,7 @@ def test_inspect_says_what_was_left_out_and_why(tmp_path):
     assert r["total_tensor_bytes"] == nbytes(EMBED, POSITION, *TRUNK, *NEXTN)
     text = " ".join(inspection.render_text(r, __version__).split())
     assert "MB of position embedding" in text
-    assert "layers, which llama.cpp does not load by default" in text
+    assert "layers, which current llama.cpp does not load by default" in text
 
 
 def test_run_leaves_out_layers_that_were_not_loaded(tmp_path, fake_bench):  # noqa: F811

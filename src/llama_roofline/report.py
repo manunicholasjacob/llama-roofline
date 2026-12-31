@@ -131,7 +131,7 @@ def _caveats(results: Dict[str, Any]) -> List[str]:
                             "because decode only looks up rows in it.")
         if "multi-token" in sources:
             standing[0] += (" Multi-token-prediction layers are left out, because "
-                            "llama.cpp does not load them by default.")
+                            "current llama.cpp does not load them by default.")
     if analysis.get("peak_read_GBs"):
         measured = (results.get("membw") or {}).get("source") == "measured"
         standing.insert(1, CEILING_CAVEAT_MEASURED if measured else CEILING_CAVEAT_SUPPLIED)
@@ -460,9 +460,9 @@ def _headline(model: Dict[str, Any], analysis: Dict[str, Any]) -> List[str]:
     if util >= HARD_BOUND_PCT_TEXT:
         out.append(f"Yes. Decode is memory-bandwidth-bound, at {util:.0f}% of what this "
                    f"machine sustains.")
-        out.append("Every token reads the whole model out of RAM, and at this utilisation "
-                   "the cores are mostly waiting for it. A faster CPU changes nothing "
-                   "here. Fewer bytes does.")
+        out.append("Every token reads the weights it uses out of RAM again, and at this "
+                   "utilisation the cores are mostly waiting for them. A faster CPU "
+                   "changes nothing here. Fewer bytes does.")
     elif util >= PARTLY_BOUND_PCT_TEXT:
         out.append(f"Partly. Decode reaches {util:.0f}% of the sustainable memory "
                    f"bandwidth, so bandwidth matters but is not the whole story.")

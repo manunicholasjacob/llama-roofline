@@ -1,7 +1,7 @@
 """llama-roofline: is your llama.cpp setup memory-bandwidth-bound? Measure it.
 
-Decode (token generation) in a dense transformer streams the whole model out of memory
-once per token, so decode throughput is capped by memory bandwidth, not by compute:
+Decode (token generation) in a dense transformer streams nearly the whole model out of
+memory once per token, so decode throughput is capped by memory bandwidth, not by compute:
 
     tok/s  ~=  BW_eff / model_bytes
 
