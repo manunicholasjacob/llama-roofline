@@ -116,8 +116,10 @@ def analyze(models: List[Dict[str, Any]], peak_read_GBs: Optional[float]) -> Dic
             + ", ".join(m["name"] for m in moe)
         )
 
+    # A slope needs two sizes. Two entries that read the same number of bytes are one point
+    # measured twice, or two models that cannot show how speed changes with size.
     fit_set = dense or ok
-    if len(fit_set) >= 2:
+    if len({m["bytes_per_token"] for m in fit_set}) >= 2:
         analysis["fit"] = fit_through_origin(
             [m["bytes_per_token"] for m in fit_set],
             [m["decode_ts"] for m in fit_set],
@@ -128,6 +130,12 @@ def analyze(models: List[Dict[str, Any]], peak_read_GBs: Optional[float]) -> Dic
             "only one model benchmarked -- the roofline slope cannot be fitted. "
             "Add a second model of a different size (or the same model at another quant) "
             "to test whether tok/s really scales as 1/bytes."
+        )
+    else:
+        analysis["warnings"].append(
+            f"all {len(fit_set)} models benchmarked read the same number of bytes per token "
+            "-- the roofline slope cannot be fitted. Add a model of a different size to "
+            "test whether tok/s really scales as 1/bytes."
         )
 
     utils = []

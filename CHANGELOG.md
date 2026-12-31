@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Thanks to the [badi](https://github.com/ahuray/badi) project, whose
   [benchmark script](https://github.com/ahuray/badi/blob/main/evaluation/llm-bench/scripts/ceilings.py)
   already made this correction by hand on top of this tool's output.
+- `diagnose` listed and benchmarked a model twice when two of the places it searches
+  overlap, for example when it was started in the directory that holds `models`. Each file
+  is now used once, however many paths, symlinks or hard links lead to it, and the same goes
+  for models named on the command line.
+- No fit is printed unless at least two of the models read a different number of bytes per
+  token. The duplicate above used to produce a "fit across 2 models" with an R^2 of 0.
 
 ## [0.2.4] - 2026-12-30
 

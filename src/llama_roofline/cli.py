@@ -121,6 +121,21 @@ def _not_a_file(path: str) -> str:
     return f"error: not a file: {path}"
 
 
+def file_identity(path: str) -> Any:
+    """A key that is equal for two paths exactly when they lead to the same file.
+
+    Device and inode number, which follow symlinks and are shared by hard links. A file
+    system that reports no inode number falls back to the resolved path.
+    """
+    try:
+        st = os.stat(path)
+        if st.st_ino:
+            return (st.st_dev, st.st_ino)
+    except OSError:
+        pass
+    return os.path.normcase(os.path.realpath(path))
+
+
 def expand_model_args(patterns: List[str]) -> List[str]:
     """Turn files, directories and globs into a de-duplicated list of GGUF paths.
 
@@ -147,8 +162,9 @@ def expand_model_args(patterns: List[str]) -> List[str]:
         m = SHARD_RE.match(os.path.basename(ap))
         if m and m.group("idx") != "00001":
             continue  # non-first shard: skip, the first one stands for the whole model
-        if ap not in seen:
-            seen.add(ap)
+        key = file_identity(ap)
+        if key not in seen:
+            seen.add(key)
             out.append(ap)
     return out
 
@@ -498,6 +514,10 @@ def find_models(extra_dirs: Optional[List[str]] = None, limit: int = 200,
     Shallow on purpose. Walking a home directory to its leaves is slow and finds things
     the user did not mean, and $LLAMA_MODELS covers anywhere unusual. Pass
     ``defaults=False`` to search only the directories given.
+
+    The places overlap: the current directory often holds ``models``, or is the home
+    directory. Each file is returned once, under the first path that reached it, however
+    many directories, symlinks or hard links lead to it.
     """
     roots: List[str] = list(extra_dirs or [])
     if defaults:
@@ -509,11 +529,17 @@ def find_models(extra_dirs: Optional[List[str]] = None, limit: int = 200,
 
     found: List[str] = []
     seen = set()
+
+    def add(path: str) -> None:
+        key = file_identity(path)
+        if os.path.isfile(path) and key not in seen:
+            seen.add(key)
+            found.append(path)
+
     for root in roots:
         root = os.path.abspath(os.path.expanduser(root))
-        if not os.path.isdir(root) or root in seen:
+        if not os.path.isdir(root):
             continue
-        seen.add(root)
         base_depth = root.rstrip(os.sep).count(os.sep)
         for dirpath, dirnames, filenames in os.walk(root):
             if dirpath.count(os.sep) - base_depth >= DISCOVERY_DEPTH:
@@ -524,7 +550,7 @@ def find_models(extra_dirs: Optional[List[str]] = None, limit: int = 200,
                     m = SHARD_RE.match(fn)
                     if m and m.group("idx") != "00001":
                         continue
-                    found.append(os.path.join(dirpath, fn))
+                    add(os.path.join(dirpath, fn))
             if len(found) >= limit:
                 return found
     return found
