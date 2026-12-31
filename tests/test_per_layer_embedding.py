@@ -92,7 +92,7 @@ def test_inspect_uses_the_smaller_figure_and_still_shows_the_file_size(tmp_path)
 def fake_bench(monkeypatch):
     """llama-bench, reporting 10 tok/s and a model size that includes the table."""
     def result(binary, path, threads, **kw):
-        size = sum(t["bytes"] for _, part, _ in cli._read_local(path) for t in part)
+        size = cli.inspect_model(path)["total_tensor_bytes"]
         return {"threads": threads, "decode_ts": 10.0, "prefill_ts": 50.0,
                 "model_size": size}
     monkeypatch.setattr(bench, "bench_model", result)

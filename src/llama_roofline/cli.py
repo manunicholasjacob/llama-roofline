@@ -210,7 +210,7 @@ def new_model_entry(path: str) -> Dict[str, Any]:
     # models keep the resident-size convention, so they get no "streamed" total, but what
     # resident_bytes() takes off that size can be in any part.
     try:
-        tensors = [t for _, part, _ in _read_local(path) for t in part]
+        tensors = inspection.sized_tensors(_read_local(path))
     except InspectError:
         return entry
     per_layer = gguf.per_layer_embedding_bytes(tensors)

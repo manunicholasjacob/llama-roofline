@@ -22,6 +22,20 @@ THIN = "-" * 72
 Part = Tuple[Dict[str, Any], List[Dict[str, Any]], Optional[int]]
 
 
+def sized_tensors(parts: Sequence[Part]) -> List[Dict[str, Any]]:
+    """The tensors of every part, with sizes for the types the table does not know.
+
+    Those come from the tensor offsets, where the size of the part is known.
+    """
+    tensors: List[Dict[str, Any]] = []
+    for kv, part_tensors, part_size in parts:
+        data_bytes = (part_size - kv["_data_start"]
+                      if part_size is not None and "_data_start" in kv else None)
+        gguf.size_from_offsets(part_tensors, data_bytes, kv.get("_alignment", 32))
+        tensors.extend(part_tensors)
+    return tensors
+
+
 def summarize(parts: Sequence[Part], name: str, source: str,
               fetched: Optional[int] = None) -> Dict[str, Any]:
     """Everything ``inspect`` reports about one model, from its parsed header(s).
@@ -31,13 +45,9 @@ def summarize(parts: Sequence[Part], name: str, source: str,
     size is known.
     """
     kv0 = parts[0][0]
-    tensors: List[Dict[str, Any]] = []
+    tensors = sized_tensors(parts)
     size: Optional[int] = 0
-    for kv, part_tensors, part_size in parts:
-        data_bytes = (part_size - kv["_data_start"]
-                      if part_size is not None and "_data_start" in kv else None)
-        gguf.size_from_offsets(part_tensors, data_bytes, kv.get("_alignment", 32))
-        tensors.extend(part_tensors)
+    for _, _, part_size in parts:
         size = None if (size is None or part_size is None) else size + part_size
 
     desc = gguf.describe_metadata(kv0, source, size)

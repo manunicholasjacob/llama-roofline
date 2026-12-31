@@ -217,6 +217,9 @@ GGML_TYPES = {
     # NVFP4: 64 elements as 4 sub-blocks of 16, four E4M3 scale bytes and 32 bytes of
     # packed 4-bit values. Q1_0 and Q2_0: one fp16 scale per block of 128 and 64.
     40: ("NVFP4", 64, 36), 41: ("Q1_0", 128, 18), 42: ("Q2_0", 64, 18),
+    # One 8-bit float per element. PTQ1_0: 128 ternary values in 24 + 2 bytes and an fp16
+    # scale. The ids between the two are not assigned.
+    43: ("F8_E4M3", 1, 1), 143: ("PTQ1_0", 128, 28),
 }
 
 # Type ids that ggml has defined but whose block layout this table does not carry. They

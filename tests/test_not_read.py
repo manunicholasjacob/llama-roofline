@@ -6,6 +6,7 @@ llama.cpp does not load unless asked to.
 """
 
 import pytest
+from test_inspect_remote import build_gguf
 from test_per_layer_embedding import (  # noqa: F401 (fake_bench is a fixture)
     fake_bench,
     measure,
@@ -88,3 +89,28 @@ def test_the_diagnosis_explains_the_gap():
     caveats = report._caveats({"analysis": {"models": [
         {"bytes_source": "file size less the multi-token-prediction layers"}]}})
     assert "does not load them by default" in " ".join(caveats)
+
+
+@pytest.mark.parametrize("tid,known", [(43, True), (99, False)], ids=["F8_E4M3", "unknown"])
+def test_diagnose_and_run_size_every_tensor_inspect_can(tmp_path, tid, known, fake_bench):  # noqa: F811
+    # Qwen3.8 Flash Next can carry its per-layer table as F8_E4M3 (type 43). Type 99 does
+    # not exist, and is sized from the offsets of its neighbours.
+    table = ("per_layer_token_embd.weight", [256, 512], tid)
+    size = 256 * 512
+    tensors = [EMBED, table, HEAD] + TRUNK
+    path = tmp_path / "m.gguf"
+    path.write_bytes(build_gguf(tensors, sizes=[None, size] + [None] * 3))
+    assert (gguf.read_tensors(str(path))[1]["bytes"] == size) is known
+    entry = cli.new_model_entry(str(path))
+    shown = cli.inspect_model(str(path))
+    assert entry["per_layer_embedding_bytes"] == size == shown["per_layer_embedding_bytes"]
+    assert entry["streamed"]["streamed_bytes"] == shown["streamed_bytes"]
+    assert measure(tmp_path, "diagnose", str(path))["bytes_per_token"] == nbytes(HEAD, *TRUNK)
+    assert measure(tmp_path, "run", str(path))["bytes_per_token"] == nbytes(EMBED, HEAD, *TRUNK)
+
+
+def test_the_newest_type_ids_have_the_sizes_ggml_gives_them(tmp_path):
+    # ggml.c at 6ea86e8: sizeof(ggml_fp8_e4m3_t) is 1; block_ptq1_0 is 24 + 2 + 2 bytes.
+    path = write(tmp_path, [("a", [256], 43), ("b", [256], 143)])
+    assert [(t["type"], t["bytes"]) for t in gguf.read_tensors(path)] == [
+        ("F8_E4M3", 256), ("PTQ1_0", 56)]
