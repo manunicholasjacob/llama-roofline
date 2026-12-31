@@ -551,7 +551,7 @@ If this tool is useful in something you publish or post, please cite it. See
 ```
 
 `10.5281/zenodo.21842493` is the concept DOI and always resolves to the newest version.
-To cite release 0.2.4 exactly, use `10.5281/zenodo.25800431`.
+To cite release 0.2.5 exactly, use `10.5281/zenodo.25852091`.
 
 The methodology comes from a study of LLM inference on a 2 GB Raspberry Pi 5 and an x86
 laptop; the reproducibility artifact for that work is at
