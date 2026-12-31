@@ -154,6 +154,6 @@ def test_the_reports_say_the_table_was_left_out():
     assert "the per-layer token embedding is a row lookup" in note
     resident = {"analysis": {"models": [
         {"bytes_source": "llama-bench model_size less the per-layer token embedding"}]}}
-    assert "looks up one row of it per token" in " ".join(report._caveats(resident))
+    assert "only looks up rows in it" in " ".join(report._caveats(resident))
     plain = {"analysis": {"models": [{"bytes_source": "llama-bench model_size"}]}}
     assert report._caveats(plain) == report.STANDING_CAVEATS

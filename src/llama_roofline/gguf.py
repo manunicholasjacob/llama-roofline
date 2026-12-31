@@ -335,11 +335,11 @@ _EMBED_NAMES = ("token_embd.weight",)
 # A second embedding table, indexed by token like the first: Gemma 3n and the Gemma 4 E
 # models keep a small vector per layer for every token in the vocabulary. llama.cpp fetches
 # it with ggml_get_rows (build_inp_per_layer in src/models/gemma3n.cpp and gemma4.cpp), so
-# one row is read per token. The other architectures that carry a tensor of this name index
-# it the same way. It is never the output head, so unlike token_embd it is left out whether
-# or not the model is tied. The projections that go with it
-# (per_layer_model_proj, blk.N.inp_gate, blk.N.proj, altup_proj) are matrix
-# multiplications, read in full, and stay counted.
+# one row is read per token. The other architectures that carry a tensor of this name
+# (Qwen3.8 Flash Next is one) gather a few rows of it per token with the same call.
+# It is never the output head, so unlike token_embd it is left out whether or not the
+# model is tied. The projections that go with it (per_layer_model_proj, blk.N.inp_gate,
+# blk.N.proj, altup_proj) are matrix multiplications, read in full, and stay counted.
 _PER_LAYER_EMBED_NAMES = ("per_layer_token_embd.weight",)
 
 
@@ -347,9 +347,39 @@ def per_layer_embedding_bytes(tensors: List[Dict[str, Any]]) -> int:
     """Size of the per-layer token embedding table, 0 for a model without one.
 
     These bytes are in the file, and in the model size llama-bench reports, but decode
-    looks up one row of them per token.
+    only looks up rows in them.
     """
     return sum(t["bytes"] or 0 for t in tensors if t["name"] in _PER_LAYER_EMBED_NAMES)
+
+
+# Learned absolute positions (GPT-2, StarCoder, MPT): one row per position in the context
+# window, and ggml_get_rows fetches the row of the current one.
+_POSITION_EMBED_NAMES = ("position_embd.weight",)
+
+_BLOCK_RE = re.compile(r"^blk\.(\d+)\.(nextn\.)?")
+
+
+def nextn_bytes(tensors: List[Dict[str, Any]]) -> int:
+    """Size of the multi-token-prediction (NextN) layers, 0 for a model without them.
+
+    GLM 4.5, Qwen 3.5 and others ship one or more extra blocks after the last ordinary one,
+    which guess the token after next for speculative decoding. llama.cpp leaves them on
+    disk unless it is asked to load them (``load_mtp`` is false by default) and ordinary
+    decode never runs them. Every such block holds a ``blk.N.nextn.*`` tensor, and the
+    whole block is counted here. A file made only of these blocks is a draft model on its
+    own: it reads all of them, so the answer is 0.
+    """
+    blocks: Dict[str, int] = {}
+    extra = set()
+    for t in tensors:
+        m = _BLOCK_RE.match(t["name"])
+        if m:
+            blocks[m.group(1)] = blocks.get(m.group(1), 0) + (t["bytes"] or 0)
+            if m.group(2):
+                extra.add(m.group(1))
+    if len(extra) == len(blocks):
+        return 0
+    return sum(blocks[n] for n in extra)
 
 
 def streamed_bytes(tensors: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -367,12 +397,16 @@ def streamed_bytes(tensors: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     # A tied model has no separate head: the embedding matrix is the output projection,
     # so it is streamed in full every token and must stay in the total.
     per_layer = per_layer_embedding_bytes(tensors)
-    streamed = total - per_layer - (0 if tied else embed)
+    position = sum(t["bytes"] for t in tensors if t["name"] in _POSITION_EMBED_NAMES)
+    nextn = nextn_bytes(tensors)
+    streamed = total - per_layer - position - nextn - (0 if tied else embed)
     return {
         "total_bytes": total,
         "streamed_bytes": streamed,
         "embedding_bytes": embed,
         "per_layer_embedding_bytes": per_layer,
+        "position_embedding_bytes": position,
+        "nextn_bytes": nextn,
         "head_bytes": embed if tied else head,
         "tied_embedding": tied,
         "head_share_pct": (100.0 * (embed if tied else head) / streamed) if streamed else None,

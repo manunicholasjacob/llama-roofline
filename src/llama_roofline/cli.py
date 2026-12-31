@@ -207,8 +207,8 @@ def new_model_entry(path: str) -> Dict[str, Any]:
         "runs": [],
     }
     # Bytes actually read per token, when the tensor table can be parsed. Multi-part
-    # models keep the resident-size convention, so they get no "streamed" total, but a
-    # per-layer embedding table in any part still has to come off that size.
+    # models keep the resident-size convention, so they get no "streamed" total, but what
+    # resident_bytes() takes off that size can be in any part.
     try:
         tensors = [t for _, part, _ in _read_local(path) for t in part]
     except InspectError:
@@ -216,6 +216,9 @@ def new_model_entry(path: str) -> Dict[str, Any]:
     per_layer = gguf.per_layer_embedding_bytes(tensors)
     if per_layer:
         entry["per_layer_embedding_bytes"] = per_layer
+    nextn = gguf.nextn_bytes(tensors)
+    if nextn:
+        entry["nextn_bytes"] = nextn
     if not SHARD_RE.match(os.path.basename(path)):
         stream = gguf.streamed_bytes(tensors)
         if stream:
@@ -227,15 +230,19 @@ def new_model_entry(path: str) -> Dict[str, Any]:
 def resident_bytes(entry: Dict[str, Any]) -> Tuple[Optional[int], str]:
     """(bytes per token, where they came from) by the resident-size convention.
 
-    The whole model as llama-bench reports it, or the file size, less the per-layer token
-    embedding of Gemma 3n and Gemma 4 E models. That table can be half the file and one
-    row of it is read per token, so leaving it in would not be a rounding error.
+    The whole model as llama-bench reports it, or the file size, less two things that are
+    counted there and are not a rounding error: the per-layer token embedding of Gemma 3n
+    and Gemma 4 E models, which can be half the file and of which one row is read per
+    token, and multi-token-prediction layers, which are not loaded at all.
     """
     size = entry.get("model_size") or entry.get("file_bytes")
     source = "llama-bench model_size" if entry.get("model_size") else "file size"
-    per_layer = entry.get("per_layer_embedding_bytes") or 0
-    if size and size > per_layer > 0:
-        return size - per_layer, source + " less the per-layer token embedding"
+    less = [(entry.get(key) or 0, what) for key, what in (
+        ("per_layer_embedding_bytes", "the per-layer token embedding"),
+        ("nextn_bytes", "the multi-token-prediction layers"))]
+    off = sum(n for n, _ in less)
+    if size and size > off > 0:
+        return size - off, source + " less " + " and ".join(what for n, what in less if n)
     return size, source
 
 
@@ -1113,7 +1120,8 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--file-bytes", action="store_true",
                    help="count bytes per token as the whole model rather than the "
                         "tensors decode actually reads. Matches what `run` reports, "
-                        "including leaving out a per-layer token embedding.")
+                        "including leaving out a per-layer token embedding and "
+                        "multi-token-prediction layers.")
     d.add_argument("--gpu-layers", type=int, default=0, metavar="N",
                    help="layers to offload (default: 0, a CPU and system-RAM answer)")
     d.add_argument("--timeout", type=float, default=3600.0, metavar="SEC")

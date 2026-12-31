@@ -78,6 +78,9 @@ def summarize(parts: Sequence[Part], name: str, source: str,
         "total_tensor_bytes": stream["total_bytes"] if stream else None,
         "per_layer_embedding_bytes": (stream["per_layer_embedding_bytes"] if stream
                                       else None),
+        "position_embedding_bytes": (stream["position_embedding_bytes"] if stream
+                                     else None),
+        "nextn_bytes": stream["nextn_bytes"] if stream else None,
         "head_bytes": stream["head_bytes"] if stream else None,
         "head_share_pct": stream["head_share_pct"] if stream else None,
         "tied_embedding": stream["tied_embedding"] if stream else None,
@@ -137,10 +140,15 @@ def render_text(r: Dict[str, Any], version: str, show_tensors: bool = False,
         out.append(f"  per token  : {r['streamed_bytes'] / 1e6:.0f} MB read "
                    f"({100 * r['streamed_bytes'] / r['total_tensor_bytes']:.0f}% of the "
                    f"file)")
-        if r["per_layer_embedding_bytes"]:
-            _field(out, "not read", f"{r['per_layer_embedding_bytes'] / 1e6:.0f} MB of "
-                                    "per-layer token embedding. It is a lookup table: "
-                                    "one row is read per token.")
+        for key, what in (
+                ("per_layer_embedding_bytes", "per-layer token embedding. It is a lookup "
+                                              "table, never read in full."),
+                ("position_embedding_bytes", "position embedding. It is a lookup table: "
+                                             "one row is read per token."),
+                ("nextn_bytes", "multi-token-prediction (NextN) layers, which llama.cpp "
+                                "does not load by default.")):
+            if r[key]:
+                _field(out, "not read", f"{r[key] / 1e6:.0f} MB of {what}")
         out.append(f"  output head: {r['head_bytes'] / 1e6:.0f} MB, "
                    f"{r['head_share_pct']:.0f}% of what is read per token"
                    + ("   (tied to the embedding)" if r["tied_embedding"] else ""))

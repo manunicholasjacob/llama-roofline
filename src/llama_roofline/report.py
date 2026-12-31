@@ -27,7 +27,8 @@ STREAMED_CAVEAT = (
     "and the output head. The token embedding is excluded, because decode looks up one "
     "row of it rather than streaming it, unless the model ties the embedding to the "
     "output head, in which case it is streamed in full and counted. A per-layer token "
-    "embedding (Gemma 3n, Gemma 4 E models) is excluded too. That is exact for a "
+    "embedding (Gemma 3n, Gemma 4 E models and a few others), a position embedding and "
+    "multi-token-prediction layers are excluded too. That is exact for a "
     "dense transformer at short context and an overestimate once the KV cache grows "
     "large, or for MoE models."
 )
@@ -58,11 +59,15 @@ def _caveats(results: Dict[str, Any]) -> List[str]:
     if any((m.get("bytes_source") or "").startswith("streamed")
            for m in analysis.get("models", [])):
         standing[0] = STREAMED_CAVEAT
-    elif any("per-layer" in (m.get("bytes_source") or "")
-             for m in analysis.get("models", [])):
-        standing[0] += (" For models with a per-layer token embedding (Gemma 3n, Gemma 4 "
-                        "E models) that table is left out, because decode looks up one "
-                        "row of it per token.")
+    else:
+        sources = " ".join(m.get("bytes_source") or "" for m in analysis.get("models", []))
+        if "per-layer" in sources:
+            standing[0] += (" For models with a per-layer token embedding (Gemma 3n, "
+                            "Gemma 4 E models and a few others) that table is left out, "
+                            "because decode only looks up rows in it.")
+        if "multi-token" in sources:
+            standing[0] += (" Multi-token-prediction layers are left out, because "
+                            "llama.cpp does not load them by default.")
     if analysis.get("peak_read_GBs"):
         measured = (results.get("membw") or {}).get("source") == "measured"
         standing.insert(1, CEILING_CAVEAT_MEASURED if measured else CEILING_CAVEAT_SUPPLIED)
@@ -441,13 +446,19 @@ def _streamed_note(model: Dict[str, Any]) -> Optional[str]:
     gap = 100.0 * (1 - streamed / total)
     if gap < 3:
         return None
-    if s.get("per_layer_embedding_bytes"):
-        table = ("the per-layer token embedding is a row lookup" if s["tied_embedding"]
-                 else "the token embeddings are row lookups")
-    else:
-        table = "the token embedding is a row lookup"
+    why = []
+    lookups = [name for name, there in (
+        ("token", not s["tied_embedding"]),
+        ("per-layer token", s.get("per_layer_embedding_bytes")),
+        ("position", s.get("position_embedding_bytes"))) if there]
+    if len(lookups) == 1:
+        why.append(f"the {lookups[0]} embedding is a row lookup")
+    elif lookups:
+        why.append(f"the {' and '.join(lookups)} embeddings are row lookups")
+    if s.get("nextn_bytes"):
+        why.append("the multi-token-prediction layers are not loaded by default")
     return (f"This model reads {streamed / 1e6:.0f} MB per token, not the "
-            f"{total / 1e6:.0f} MB the file weighs: {table}, "
+            f"{total / 1e6:.0f} MB the file weighs: {' and '.join(why)}, "
             f"so {gap:.0f}% of the file never moves during generation. The output head "
             f"alone is {s['head_share_pct']:.0f}% of what does.")
 

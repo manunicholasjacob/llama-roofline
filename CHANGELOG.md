@@ -22,19 +22,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Homebrew systems.
 
 ### Fixed
-- Bytes per token for Gemma 3n and the Gemma 4 E models. `per_layer_token_embd.weight` was
-  counted as read in full for every token. It is an embedding table and llama.cpp reads one
-  row of it per token, so the figure was 1.5 to 2.1 times too high in the eight files checked
-  and the ceiling computed from it too low by the same factor. For the Q4_0 build of Gemma 4
-  E2B, 2826 MB per token becomes 1504 MB. `inspect`, `diagnose`, `run`, `advise --measure`
+- Bytes per token for Gemma 3n, the Gemma 4 E models and others built like them.
+  `per_layer_token_embd.weight` was counted as read in full for every token. It is an
+  embedding table and llama.cpp only looks up rows in it, one per token in the Gemma models,
+  so the figure was 1.4 to 2.1 times too high in the ten files checked and the ceiling
+  computed from it too low by the same factor. For the Q4_0 build of Gemma 4 E2B, 2826 MB
+  per token becomes 1504 MB. `inspect`, `diagnose`, `run`, `advise --measure`
   and the browser inspector all use the corrected count. `inspect` prints the size of the
   table on a new `not read` line, its JSON has a new `per_layer_embedding_bytes` key, and the
-  file size and total tensor size are still reported in full. Models without this table are
-  counted as before, and none of the results shipped with the tool used one that has it.
+  file size and total tensor size are still reported in full. None of the results shipped
+  with the tool used a model that has this table.
 
   Thanks to the [badi](https://github.com/ahuray/badi) project, whose
   [benchmark script](https://github.com/ahuray/badi/blob/main/evaluation/llm-bench/scripts/ceilings.py)
   already made this correction by hand on top of this tool's output.
+- Bytes per token for two more kinds of tensor that decode does not read in full. Models with
+  neither are counted as before.
+  - `position_embd.weight`, the learned position table of GPT-2, StarCoder and some MPT
+    models, is a row lookup in llama.cpp. `inspect`, `diagnose` and `advise --measure` leave
+    it out. `run` still counts it, as it does the token embedding.
+  - Multi-token-prediction (NextN) layers, which GLM 4.5 and 4.6, Hy3, K-EXAONE and the MTP
+    builds of Qwen 3.5 and 3.6 carry after their ordinary layers. llama.cpp does not load
+    them unless asked to. Every command leaves them out, `run` included. `llama-roofline`
+    does not measure decoding with these layers switched on, which does read them.
+
+  `inspect` prints a `not read` line for each, and its JSON has the new keys
+  `position_embedding_bytes` and `nextn_bytes`.
+
+  Every file that changed among the 49 public files checked for this release, in MB per
+  token. The others give the same figure as 0.2.4. Mixture-of-experts figures (marked MoE)
+  are still upper bounds.
+
+  | file | reason | 0.2.4 | now |
+  |---|---|---:|---:|
+  | Gemma 3n E2B Q8_0 (ggml-org) | per-layer embedding | 4781.6 | 2642.5 |
+  | Gemma 3n E4B Q8_0 (ggml-org) | per-layer embedding | 7346.7 | 4851.1 |
+  | Gemma 3n E4B Q4_K_M (unsloth) | per-layer embedding | 4532.5 | 2770.9 |
+  | Gemma 4 E2B Q4_0 (ggml-org) | per-layer embedding | 2825.7 | 1504.5 |
+  | Gemma 4 E2B Q8_0 (ggml-org) | per-layer embedding | 4951.7 | 2456.1 |
+  | Gemma 4 E2B Q4_K_M (unsloth) | per-layer embedding | 3090.9 | 1476.1 |
+  | Gemma 4 E4B Q4_0 (ggml-org) | per-layer embedding | 4575.0 | 2989.5 |
+  | Gemma 4 E4B Q4_K_M (unsloth) | per-layer embedding | 4961.3 | 3023.6 |
+  | Nemotron 3.5 Bolt E4B UD-Q2_K_XL (unsloth) | per-layer embedding | 3726.3 | 2140.8 |
+  | Qwen3.8 Flash Next Q8_0 (unsloth, MoE) | per-layer embedding | 187538.6 | 133138.3 |
+  | GPT-2 Q4_K_M (mradermacher) | position table | 89.4 | 86.2 |
+  | GPT-2 XL Q4_K_M (mradermacher) | position table | 1134.7 | 1128.2 |
+  | StarCoderBase 1B TACO Q4_K_M (mradermacher) | position table | 791.3 | 724.1 |
+  | StarCoderBase 7B Q4_K_M (DevQuasar) | position table | 4752.3 | 4618.1 |
+  | GLM 4.5 Air Q2_K (unsloth, MoE) | prediction layer | 45109.1 | 43642.0 |
+  | GLM 4.6 Q4_K_M (unsloth, MoE) | prediction layer | 215136.7 | 212560.8 |
+  | Hy3 Q4_K_M (bartowski, MoE) | prediction layer | 181874.7 | 179761.0 |
+  | K-EXAONE 236B Q4_K_M (LGAI-EXAONE, MoE) | prediction layer | 142934.3 | 142606.1 |
+  | Qwen3.6 35B A3B MTP UD-Q4_K_M (unsloth, MoE) | prediction layer | 22112.1 | 21583.2 |
+  | Qwen3.5 9B MTP fine-tune Q4_K_M (DavidAU) | prediction layer | 6396.9 | 6245.9 |
+  | Qwen3.6 27B MTP fine-tune Q4_K_M (DavidAU) | prediction layer | 17772.4 | 17321.1 |
+
+  With its prediction layer left out, the MTP build of Qwen3.6 35B gives exactly the figure
+  of the build that has no such layer. None of the results shipped with the tool, and no
+  number in the README or the docs, used a model in this table.
 - `diagnose` listed and benchmarked a model twice when two of the places it searches
   overlap, for example when it was started in the directory that holds `models`. Each file
   is now used once, however many paths, symlinks or hard links lead to it, and the same goes

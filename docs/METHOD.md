@@ -102,8 +102,9 @@ result has lost the only correctness check it has.
 and sums the repeating layers plus the output head. The token embedding is excluded,
 because generating a token looks up one row of it rather than streaming the whole matrix,
 unless the model ties the embedding to the output head, in which case that one tensor is
-the output projection, is streamed in full, and is counted. The per-layer token embedding
-described below is excluded in every case.
+the output projection, is streamed in full, and is counted. A learned position table
+(`position_embd.weight`, in GPT-2, StarCoder and some MPT models) is a row lookup as well and
+is excluded. So are the two items described below.
 On a 0.5B model that removes 18 to 22% of the file, and the amount removed is
 format-dependent, so it changes which format looks efficient and not just by how much.
 
@@ -119,6 +120,13 @@ Q4_0 Gemma 4 E2B it is 1321 MB of a 2841 MB file: counting it as read would give
 about half the real one. The projections beside it (`per_layer_model_proj`, `inp_gate`,
 `proj`, and the AltUp projections of Gemma 3n) are matrix multiplications and stay counted.
 The file size and the total tensor size are still reported in full.
+
+**Both leave out multi-token-prediction layers.** GLM 4.5, the MTP builds of Qwen 3.5 and
+others store one or more extra blocks (`blk.N.nextn.*` and the rest of block `N`) that guess
+the token after next for speculative decoding. llama.cpp does not load them unless asked to
+(`load_mtp` in `llama_model_default_params` is false), and ordinary decode does not run
+them, but `model_size` in llama-bench's JSON includes them. With speculative decoding
+switched on they are read, and this tool does not model that.
 
 The tensor-table parse is checked against an external result rather than against itself.
 A separate format study parsed the per-tensor type maps of eight canonical Qwen2.5-0.5B
