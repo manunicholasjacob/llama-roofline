@@ -77,8 +77,9 @@ Space.
 - A better portable bandwidth ceiling. The numpy kernels are a lower bound and everyone
   knows it. A small optional C or Rust STREAM shim, or a way to read the ceiling off the
   hardware, would tighten every percentage the tool prints.
-- Measurements of mixture-of-experts models. Their bytes per token are counted, but how close
-  decode gets to the ceiling when it reads scattered experts has not been measured.
+- Measurements of mixture-of-experts models on more machines. Six files have been run, all on one
+  type of server processor (docs/METHOD.md, section 4). A model small enough for the CPU cache,
+  which could beat its ceiling, would be the most useful.
 - KV-cache-aware bytes-per-token, so long-context runs land on the roofline too.
 - A Metal or CUDA path: same analysis, with VRAM bandwidth as the ceiling.
 - Energy per token on hardware with a readable power rail. The physics is already worked

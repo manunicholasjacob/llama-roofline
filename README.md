@@ -495,7 +495,9 @@ Read these before quoting a number.
   earlier tokens, which matters most for small models on CPUs with a large cache. Some files
   pack their experts to different sizes. Their figure is an average, marked as an estimate,
   and not a bound. When the header does not settle the number, there is no figure, no ceiling
-  and no verdict. MoE models are left out of the fit.
+  and no verdict. MoE models are left out of the fit. Six files from three families
+  [were measured](docs/METHOD.md#4-bytes-per-token) and stayed below the ceiling, at 51 to 88%
+  of it, on one type of processor.
   **Versions up to 0.2.5 counted every expert as read**, so their ceiling for such a model is
   several times too low and their "memory-bound" may be wrong. The
   [changelog](CHANGELOG.md) has the details.

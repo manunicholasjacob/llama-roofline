@@ -164,6 +164,40 @@ How far to trust it:
 
 Versions up to 0.2.5 counted every expert as read for every token.
 
+**Measured.** Six files from three families and three dense controls were run on Kaggle CPU
+sessions (Intel Xeon at 2.20 GHz, 4 virtual CPUs, 55 MB of L3) with llama.cpp b13876. Two things
+were checked. The first is the count itself: the kernel's accessed bits say which pages of the
+mapped model file one decoded token touches, with llama.cpp's weight repacking switched off. The
+second is the ceiling: decode speed in `diagnose` against bandwidth divided by the count.
+
+| file | counted, MB | touched, MB | decode tok/s | ceiling tok/s | % of ceiling | % by 0.2.5 |
+|---|---:|---:|---:|---:|---:|---:|
+| OLMoE 1B 7B Q4_K_M | 741 | 742 | 20.9 to 23.9 | 33.4 to 35.8 | 62 to 67 | 347 to 354 |
+| OLMoE 1B 7B Q8_0 | 1259 | 1261 | 15.1 to 17.1 | 19.9 to 21.4 | 76 to 80 | 407 to 440 |
+| Granite 3.1 1B A400M Q4_K_M | 272 | 274 | 47.3 to 55.0 | 79.8 to 97.0 | 51 to 61 | 152 to 163 |
+| Granite 3.1 1B A400M F16 | 859 | 861 | 22.6 to 23.5 | 29.3 to 31.0 | 76 to 77 | 245 to 345 |
+| Granite 3.1 3B A800M Q8_0 | 944 | 947 | 18.5 to 20.5 | 26.5 to 28.1 | 70 to 73 | 260 |
+| LFM2 8B A1B Q4_K_M | 962 | 964 | 15.1 to 19.1 | 17.2 to 27.7 | 67 to 88 | 348 to 426 |
+| Llama 3.2 1B Q4_K_M (dense) | 800 | 800 | 20.7 to 23.5 | 25.4 to 33.2 | 69 to 81 | 66 to 69 |
+| Llama 3.2 1B F16 (dense) | 2472 | 2472 | 7.7 to 9.7 | 9.8 to 10.8 | 79 to 90 | 85 to 90 |
+| Qwen2.5 3B Q4_K_M (dense) | 1924 | 1924 | 8.5 to 9.8 | 12.9 to 13.9 | 66 to 71 | 64 to 65 |
+
+The ranges are over three sessions, and over two for 0.2.5.
+
+- A token touches what the count says, to within 0.8%. The small excess is the rounding of each
+  expert to whole pages.
+- No mixture-of-experts model went above its ceiling. They reach 51 to 88% of it, against 66 to
+  90% for the dense controls. With every expert counted, the same runs come out at 152 to 440%,
+  which cannot be.
+- These are shared machines and the bandwidth readings moved. Most were between 24 and 27 GB/s,
+  and a few were far lower while something else was running. The 88% is one of those: its
+  ceiling was measured at 16.5 GB/s. One `run` with 0.2.5 measured 15.7 GB/s, and there even the
+  dense files came out at 103 to 136%.
+- It is one type of processor, and every file here reads at least 270 MB per token, about five
+  times what the cache holds. A model small enough for the cache has not been tested.
+
+All rows are in [moe-measured.csv](moe-measured.csv).
+
 The tensor-table parse is checked against an external result rather than against itself.
 A separate format study parsed the per-tensor type maps of eight canonical Qwen2.5-0.5B
 artifacts and reported their streamed sizes as 317, 330, 330, 332, 334, 374, 477 and
@@ -174,8 +208,8 @@ Both conventions are exact for a dense transformer at short context. Two cases d
 
 - **Mixture of experts.** Counted as described above. The fit tests the dense case, where a
   token reads nearly the whole model, so these models are plotted with a distinct marker and
-  **excluded from the fit** rather than quietly bending the line. How close such a model can
-  get to the ceiling has not been measured here.
+  **excluded from the fit** rather than quietly bending the line. In the measurements above
+  they reach 51 to 88% of their ceiling.
 - **Long context.** The KV cache is read per token too, and it grows with context length.
   At the default 128-token generation it is negligible next to the weights. At long
   context it is not, and the roofline stops predicting throughput. This is measured, not

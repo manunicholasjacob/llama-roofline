@@ -59,6 +59,12 @@ cannot be corrected because the file does not list the tensors.
   All the files, with repositories, revisions and exact byte counts, are in
   [docs/moe-bytes-per-token.csv](docs/moe-bytes-per-token.csv). The MoE rows in the table of
   0.2.5 below and in `docs/bytes-per-token-0.2.5.csv` count every expert and are too high.
+
+  The new figures were tested by running six MoE files from three families and three dense
+  ones. A decoded token touches the counted bytes of the file to within 0.8%, and no MoE model
+  went above its ceiling: they reached 51 to 88% of it. With the old count the same runs came
+  out at 152 to 440%. The table and its limits are in
+  [docs/METHOD.md](docs/METHOD.md#4-bytes-per-token).
 - When the header does not say how many experts a token uses, or the number does not fit the
   tensors, or the experts are stored in a way this version does not know (GroveMoE is one),
   there is no per-token figure, no ceiling and no verdict for that model, and one line says
