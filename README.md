@@ -47,7 +47,7 @@ memory can actually sustain, benchmarks across a thread sweep, and prints this:
 
 ```
 ========================================================================
-  llama-roofline v0.2.5  --  diagnosis
+  llama-roofline v0.2.6  --  diagnosis
 ========================================================================
   Machine   : 12th Gen Intel(R) Core(TM) i7-12700H
               20 logical / 14 physical cores, 34.0 GB RAM, Windows AMD64
@@ -497,7 +497,7 @@ Read these before quoting a number.
   and not a bound. When the header does not settle the number, there is no figure, no ceiling
   and no verdict. MoE models are left out of the fit. Six files from three families
   [were measured](docs/METHOD.md#4-bytes-per-token) and stayed below the ceiling, at 51 to 88%
-  of it, on one type of processor.
+  of it in `diagnose`, on one type of processor.
   **Versions up to 0.2.5 counted every expert as read**, so their ceiling for such a model is
   several times too low and their "memory-bound" may be wrong. The
   [changelog](CHANGELOG.md) has the details.
@@ -549,13 +549,13 @@ If this tool is useful in something you publish or post, please cite it. See
 [`CITATION.cff`](CITATION.cff), or:
 
 > M. N. Jacob, *llama-roofline: a portable memory-bandwidth roofline for llama.cpp*,
-> v0.2.5, 2026. doi:[10.5281/zenodo.21842493](https://doi.org/10.5281/zenodo.21842493)
+> v0.2.6, 2027. doi:[10.5281/zenodo.21842493](https://doi.org/10.5281/zenodo.21842493)
 
 ```bibtex
 @software{jacob_llama_roofline,
   author    = {Jacob, Manu Nicholas},
   title     = {llama-roofline: a portable memory-bandwidth roofline for llama.cpp},
-  year      = {2026},
+  year      = {2027},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.21842493},
   url       = {https://github.com/manunicholasjacob/llama-roofline}

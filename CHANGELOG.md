@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.6] - 2027-01-01
+
 **If you used this tool on a mixture-of-experts (MoE) model, its figures were wrong.** Every
 version up to 0.2.5 counted all the experts as read for every token. A token uses only a few
 of them. Bytes per token were 3.6 to 18.2 times too high in the 22 public files counted for this
@@ -62,8 +64,8 @@ cannot be corrected because the file does not list the tensors.
 
   The new figures were tested by running six MoE files from three families and three dense
   ones. A decoded token touches the counted bytes of the file to within 0.8%, and no MoE model
-  went above its ceiling: they reached 51 to 88% of it. With the old count the same runs came
-  out at 152 to 440%. The table and its limits are in
+  went above its ceiling: in `diagnose` they reached 51 to 88% of it. With the old count the
+  same command gave 152 to 440%. The table and its limits are in
   [docs/METHOD.md](docs/METHOD.md#4-bytes-per-token).
 - When the header does not say how many experts a token uses, or the number does not fit the
   tensors, or the experts are stored in a way this version does not know (GroveMoE is one),
