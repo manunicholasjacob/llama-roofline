@@ -776,7 +776,8 @@ def render_measured(system: Dict[str, Any], measured: List[Dict[str, Any]],
             line = (f"    {r['name'][:27]:<28}{str(r['format'])[:8]:<9}{r['tok_s']:>8.1f}"
                     f"{('best' if rel == 0 else f'{rel:+.0f}%'):>9}")
             if has_stream:
-                line += (f"{(r.get('streamed_MiB') or 0):>9.0f}"
+                line += (f"{'-':>9}{'-':>8}" if r.get("bytes_unknown") else
+                         f"{(r.get('streamed_MiB') or 0):>9.0f}"
                          f"{(r.get('streamed_GBs') or 0):>8.1f}")
             L.append(line)
         spread = local_matched_spread(rows)
@@ -839,8 +840,9 @@ def render_measured_markdown(system: Dict[str, Any], measured: List[Dict[str, An
         for r in rows:
             cells = [r["name"], str(r["format"]), f"{r['tok_s']:.1f}"]
             if has_stream:
-                cells += [f"{r.get('streamed_MiB') or 0:.0f}",
-                          f"{r.get('streamed_GBs') or 0:.1f}"]
+                cells += (["-", "-"] if r.get("bytes_unknown") else
+                          [f"{r.get('streamed_MiB') or 0:.0f}",
+                           f"{r.get('streamed_GBs') or 0:.1f}"])
             L.append("| " + " | ".join(cells) + " |")
         spread = local_matched_spread(rows)
         if spread:

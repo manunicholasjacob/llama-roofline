@@ -55,6 +55,39 @@ for ggml_type, pct in comp["by_type_pct"].items():
     print(ggml_type, pct)
 ```
 
+## Count the bytes read per token
+
+`gguf.streamed_bytes(tensors, kv=None) -> dict | None`
+
+Takes the tensors and the metadata that `gguf.read_gguf(file)` returns. `streamed_bytes` is
+what decode reads for one token, `total_bytes` the size of all tensors, and `head_bytes` and
+`head_share_pct` describe the output head. Returns `None` when a tensor could not be sized.
+
+Pass the metadata. A mixture-of-experts model needs it, because a token reads only the experts
+it is routed to and the metadata says how many that is. The result for such a model has an
+`experts` key:
+
+- `count` and `used`: how many experts there are, and how many a token uses in each layer.
+  `used` is `[fewest, most]` if the layers differ.
+- `bytes` and `bytes_read`: the size of the expert tensors, and the part one token reads.
+- `estimate`: true if the experts do not all have one size, which makes `bytes_read` an
+  average.
+- `reason`: why there is no figure, or `None`. If it is set, `streamed_bytes` is `None`.
+- `bytes_per_token_all_experts`: the figure with every expert counted, which is what versions
+  up to 0.2.5 returned as `streamed_bytes`.
+
+```python
+from llama_roofline import gguf
+
+with open("model.gguf", "rb") as f:
+    kv, tensors = gguf.read_gguf(f)
+stream = gguf.streamed_bytes(tensors, kv)
+if stream and stream["streamed_bytes"]:
+    print(14e9 / stream["streamed_bytes"], "tokens per second at 14 GB/s")
+```
+
+For a split model, join the tensors of all parts and pass the metadata of the first.
+
 ## Measure this machine's memory-bandwidth ceiling
 
 `membw.measure(working_set_mb=None, thread_counts=None, reps=5, ram_bytes=None, progress=None) -> dict`
@@ -114,7 +147,8 @@ if ceiling.get("contended") or ceiling.get("unstable"):
 
 Given model records and a measured ceiling, returns per-model predictions and an overall
 `verdict`, plus `fit`, `models`, `n_models_ok` and `warnings`. Pass `None` as the ceiling to
-get the predictions without a verdict.
+get the predictions without a verdict. The `verdict` and the `fit` are about the dense models
+only. A model record with `is_moe` true is left out of both.
 
 ```python
 from llama_roofline import roofline
@@ -131,7 +165,8 @@ for m in result["models"]:
 
 Builds the summary the `inspect` subcommand prints from the per-file parts of a model,
 including split models. `source` records where the bytes came from, so a remote inspection
-and a local one produce the same shape.
+and a local one produce the same shape. A mixture-of-experts model adds the `experts` key
+described above, and its `streamed_bytes` can be `None`.
 
 ## Stability
 

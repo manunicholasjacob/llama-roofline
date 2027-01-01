@@ -134,7 +134,7 @@ llama-roofline inspect ~/path/to/model.gguf         # LM Studio and every other 
 It prints what the file actually contains under its format label, how many bytes decode
 reads per token, and how much of that is the output head. Divide your memory bandwidth by
 that per-token figure and you have the ceiling on your generation speed before you run
-anything.
+anything. For a mixture-of-experts model the figure counts only the experts a token uses.
 
 ### Check a model before you download it
 
@@ -284,8 +284,8 @@ is what it is, and which knob actually moves it**:
   shows the ratio measured on your own models.
 - **How many threads should you actually use?** Decode saturates early and then *goes
   backwards*. Prefill keeps scaling. The report gives you the knee for both.
-- **Where does the model stop applying?** MoE models are detected and excluded from the
-  fit. Measurements that exceed the ceiling are reported as lower bounds rather than as an
+- **Where does the model stop applying?** MoE models are counted by the experts a token
+  uses and excluded from the fit. Measurements that exceed the ceiling are reported as lower bounds rather than as an
   impossible ">100% of peak".
 
 ## Commands
@@ -487,8 +487,17 @@ Read these before quoting a number.
   actually reads and `run` counts the model's resident size, and both are exact for a
   dense transformer with a nearly empty KV cache and an overestimate once the cache grows.
   Treat every percentage here as a short-context result.
-- **Mixture-of-experts models are flagged, not solved.** Only the routed experts are read
-  per token, so they sit off the dense roofline and are excluded from the fit.
+- **Mixture-of-experts models are counted, not fitted.** A token reads only the experts it is
+  routed to. The header says how many that is, and the tool counts that share of the expert
+  tensors. Which experts they are changes from token to token, but not the number of bytes.
+  The ceiling is an upper bound as long as few of the experts are still in the CPU cache from
+  earlier tokens, which matters most for small models on CPUs with a large cache. Some files
+  pack their experts to different sizes. Their figure is an average, marked as an estimate,
+  and not a bound. When the header does not settle the number, there is no figure, no ceiling
+  and no verdict. MoE models are left out of the fit.
+  **Versions up to 0.2.5 counted every expert as read**, so their ceiling for such a model is
+  several times too low and their "memory-bound" may be wrong. The
+  [changelog](CHANGELOG.md) has the details.
 - **The ceiling is a lower bound.** llama.cpp's hand-written SIMD kernels can stream faster
   than numpy. If your decode exceeds the measured ceiling the report tells you so instead
   of printing nonsense. Pass `--peak-bw` with a real STREAM number to tighten it.

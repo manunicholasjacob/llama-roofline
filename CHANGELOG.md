@@ -6,6 +6,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**If you used this tool on a mixture-of-experts (MoE) model, its figures were wrong.** Every
+version up to 0.2.5 counted all the experts as read for every token. A token uses only a few
+of them. Bytes per token were 3.6 to 18.2 times too high in the 22 public files counted for this
+fix. Examples are Qwen3 30B A3B, gpt-oss, Mixtral, Gemma 4 26B A4B, GLM 4.5 Air and DeepSeek.
+Dense models are not affected, and their output has not changed.
+
+| command | versions | what was wrong for a MoE model |
+|---|---|---|
+| `inspect` | 0.2.0 to 0.2.5 | the per-token figure, and the share of the output head in it |
+| `inspect --peak-bw` and the browser inspector | 0.2.3 to 0.2.5 | the same, and the ceiling. It was called an upper bound on decode and was several times too low |
+| `diagnose` | 0.2.0 to 0.2.5 | the verdict, the GB/s, the percentage and the ceiling. It could answer "Yes. Decode is memory-bandwidth-bound" when it was not |
+| `run` | 0.1.0 to 0.2.5 | the GB/s, the percentage, the size comparison with other models, and the fit if every model was a MoE model. Its verdict never used MoE models |
+| `advise --measure` | 0.2.0 to 0.2.5 | the MiB per token and the GB/s |
+
+Measure such a model again. `report` now says so for results saved by an older version, which
+cannot be corrected because the file does not list the tensors.
+
+### Changed
+- `streamed_bytes`, in the JSON of `inspect` and `diagnose` and from `gguf.streamed_bytes()`,
+  counts only the routed share of the experts. It is null where that is not known.
+  `gguf.streamed_bytes()` takes the metadata as a second argument and needs it for a MoE
+  model. `bytes_per_token` follows it, and `run` takes the unused experts off the model size.
+- The JSON for a MoE model has a new `experts` object: how many experts there are, how many a
+  token uses, their bytes, the part of them that is read, and the old figure as
+  `bytes_per_token_all_experts`. The JSON for other models has no new key.
+- No fit is made from MoE models. They were always left out next to a dense model, but a run
+  with nothing else was fitted, under a warning that said it was not.
+
+### Fixed
+- Bytes per token for MoE models. The expert tensors (`ffn_gate_exps`, `ffn_up_exps`,
+  `ffn_down_exps` and the merged `ffn_gate_up_exps`) are counted at the share the header
+  gives, `expert_used_count` of `expert_count`, layer by layer if the layers differ. Shared
+  experts and the router are still read in full, and prediction layers are still left out
+  once. Files with one tensor per expert, like the first Mixtral ones, are handled as well.
+
+  MB per token, and the ceiling in tokens per second at 14 GB/s:
+
+  | file | experts used | 0.2.5 | now | ceiling 0.2.5 | ceiling now |
+  |---|---:|---:|---:|---:|---:|
+  | Qwen4 35B A3B chimachima-kaiPTQ Q2_K_S (kaitchup) | 8 of 256 | 11911.3 | about 2527.0 | 1.18 | about 5.5 |
+  | Qwen3 30B A3B Q4_K_M (unsloth) | 8 of 128 | 18375.7 | 1919.6 | 0.76 | 7.3 |
+  | gpt-oss 20B MXFP4 (ggml-org) | 4 of 32 | 11481.2 | 2574.7 | 1.22 | 5.4 |
+  | Mixtral 8x7B Q4_K_M (TheBloke) | 2 of 8 | 26367.0 | 7341.7 | 0.53 | 1.9 |
+  | Gemma 4 26B A4B Q4_0 (ggml-org) | 8 of 128 | 14602.3 | 2558.8 | 0.96 | 5.5 |
+  | GLM 4.5 Air Q2_K (unsloth) | 8 of 128 | 43642.0 | 5686.8 | 0.32 | 2.5 |
+  | DeepSeek V3.2 Q4_K_M (unsloth) | 8 of 256 | 404871.4 | 23199.9 | 0.03 | 0.6 |
+  | OLMoE 1B 7B Q4_K_M (allenai) | 8 of 64 | 4153.8 | 740.7 | 3.37 | 18.9 |
+  | Qwen3.8 Flash Next Q8_0 (unsloth) | 10 of 512 | 133138.3 | 7299.4 | 0.11 | 1.9 |
+  | Nemotron 3 Puzzle 75B A9B Q4_K_M (YanissAmz) | 4 to 18 of 512 | 48923.2 | 5645.4 | 0.29 | 2.5 |
+
+  All the files, with repositories, revisions and exact byte counts, are in
+  [docs/moe-bytes-per-token.csv](docs/moe-bytes-per-token.csv). The MoE rows in the table of
+  0.2.5 below and in `docs/bytes-per-token-0.2.5.csv` count every expert and are too high.
+- When the header does not say how many experts a token uses, or the number does not fit the
+  tensors, or the experts are stored in a way this version does not know (GroveMoE is one),
+  there is no per-token figure, no ceiling and no verdict for that model, and one line says
+  why. That includes a file with expert tensors and no `expert_count`, which was treated as
+  dense.
+- Files whose experts are packed to different sizes, such as the chimachima-kaiPTQ ones above,
+  get the average over the experts. It is marked as an estimate and not called an upper bound.
+- `report --plot` on results with nothing to draw says so instead of ending in a traceback.
+
 ## [0.2.5] - 2026-12-31
 
 **If you measured Gemma 3n, a Gemma 4 E model or another model with a per-layer token

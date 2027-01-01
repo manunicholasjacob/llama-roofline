@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "tool_version": "0.2.5",
+  "bytes_accounting": 2,
+  "generated_utc": "2026-12-31T00:00:00Z",
+  "elapsed_s": 0.0,
+  "system": {
+    "cpu": "Test CPU",
+    "logical_cores": 4,
+    "physical_cores": 4,
+    "ram_bytes": 8000000000,
+    "os": "Linux",
+    "machine": "x86_64"
+  },
+  "llama_cpp": {
+    "path": "llama-bench",
+    "build_number": 1,
+    "build_commit": "0000000",
+    "backends": "CPU",
+    "gpu_info": null,
+    "cpu_info": null
+  },
+  "settings": {
+    "threads": [
+      1
+    ],
+    "n_prompt": 128,
+    "n_gen": 128,
+    "reps": 3,
+    "depth": null,
+    "gpu_layers": 0,
+    "extra_bench_args": null
+  },
+  "membw": {
+    "peak_read_GBs": 0.00691,
+    "source": "user-supplied (--peak-bw)"
+  },
+  "analysis": {
+    "models": [
+      {
+        "name": "moe",
+        "path": "/models/moe.gguf",
+        "file_bytes": 657504,
+        "quant": "Q4_0",
+        "arch": "qwen3moe",
+        "n_params": null,
+        "is_moe": true,
+        "n_expert": 8,
+        "gguf_metadata_ok": true,
+        "runs": [
+          {
+            "threads": 1,
+            "decode_ts": 10.0,
+            "prefill_ts": 50.0,
+            "model_size": 656672,
+            "build_number": 1,
+            "build_commit": "0000000",
+            "backends": "CPU"
+          }
+        ],
+        "streamed": {
+          "total_bytes": 656672,
+          "streamed_bytes": 621856,
+          "embedding_bytes": 34816,
+          "per_layer_embedding_bytes": 0,
+          "position_embedding_bytes": 0,
+          "nextn_bytes": 0,
+          "head_bytes": 34816,
+          "tied_embedding": false,
+          "head_share_pct": 5.598723820305666,
+          "n_tensors": 10
+        },
+        "type_map": {
+          "Q4_0": 5,
+          "Q8_0": 3,
+          "F32": 2
+        },
+        "model_size": 656672,
+        "bytes_per_token": 656672,
+        "bytes_source": "llama-bench model_size",
+        "ok": true,
+        "decode_ts": 10.0,
+        "decode_threads": 1,
+        "decode_stddev_ts": null,
+        "prefill_ts": 50.0,
+        "prefill_threads": 1,
+        "decode_bw_GBs": 0.00656672,
+        "decode_thread_knee": 1,
+        "bw_util_pct": 95.03212735166426
+      },
+      {
+        "name": "dense",
+        "path": "/models/dense.gguf",
+        "file_bytes": 146016,
+        "quant": "Q4_0",
+        "arch": "qwen3moe",
+        "n_params": null,
+        "is_moe": false,
+        "n_expert": null,
+        "gguf_metadata_ok": true,
+        "runs": [
+          {
+            "threads": 1,
+            "decode_ts": 10.0,
+            "prefill_ts": 50.0,
+            "model_size": 145664,
+            "build_number": 1,
+            "build_commit": "0000000",
+            "backends": "CPU"
+          }
+        ],
+        "streamed": {
+          "total_bytes": 145664,
+          "streamed_bytes": 110848,
+          "embedding_bytes": 34816,
+          "per_layer_embedding_bytes": 0,
+          "position_embedding_bytes": 0,
+          "nextn_bytes": 0,
+          "head_bytes": 34816,
+          "tied_embedding": false,
+          "head_share_pct": 31.40877598152425,
+          "n_tensors": 4
+        },
+        "type_map": {
+          "Q8_0": 2,
+          "Q4_0": 2
+        },
+        "model_size": 145664,
+        "bytes_per_token": 145664,
+        "bytes_source": "llama-bench model_size",
+        "ok": true,
+        "decode_ts": 10.0,
+        "decode_threads": 1,
+        "decode_stddev_ts": null,
+        "prefill_ts": 50.0,
+        "prefill_threads": 1,
+        "decode_bw_GBs": 0.00145664,
+        "decode_thread_knee": 1,
+        "bw_util_pct": 21.080173661360345
+      }
+    ],
+    "peak_read_GBs": 0.00691,
+    "n_models_ok": 2,
+    "warnings": [
+      "excluded from the fit (mixture-of-experts -- only the active experts are read per token, so bytes-per-token is far below the model size): moe",
+      "only one model benchmarked -- the roofline slope cannot be fitted. Add a second model of a different size (or the same model at another quant) to test whether tok/s really scales as 1/bytes."
+    ],
+    "fit": null,
+    "verdict": "not bandwidth-limited",
+    "bw_util_pct": {
+      "min": 21.080173661360345,
+      "max": 21.080173661360345,
+      "median": 21.080173661360345
+    },
+    "frontier": [
+      {
+        "name": "dense",
+        "quant": "Q4_0",
+        "bytes": 145664,
+        "decode_ts": 10.0
+      },
+      {
+        "name": "moe",
+        "quant": "Q4_0",
+        "bytes": 656672,
+        "decode_ts": 10.0
+      }
+    ],
+    "frontier_span": {
+      "smallest": "dense",
+      "largest": "moe",
+      "size_ratio": 4.508128295254833,
+      "speed_ratio": 1.0
+    }
+  }
+}

@@ -227,9 +227,17 @@ def new_model_entry(path: str) -> Dict[str, Any]:
     # models keep the resident-size convention, so they get no "streamed" total, but what
     # resident_bytes() takes off that size can be in any part.
     try:
-        tensors = inspection.sized_tensors(_read_local(path))
+        parts = _read_local(path)
     except InspectError:
+        if entry["is_moe"]:
+            entry["experts"] = {"estimate": False, "reason": "its tensor table could not be read"}
         return entry
+    tensors = inspection.sized_tensors(parts)
+    kv = parts[0][0]
+    experts = gguf.expert_reads(tensors, kv)
+    entry["is_moe"] = experts is not None
+    if experts:
+        entry["experts"] = experts
     per_layer = gguf.per_layer_embedding_bytes(tensors)
     if per_layer:
         entry["per_layer_embedding_bytes"] = per_layer
@@ -237,8 +245,9 @@ def new_model_entry(path: str) -> Dict[str, Any]:
     if nextn:
         entry["nextn_bytes"] = nextn
     if not SHARD_RE.match(os.path.basename(path)):
-        stream = gguf.streamed_bytes(tensors)
+        stream = gguf.streamed_bytes(tensors, kv)
         if stream:
+            stream.pop("experts", None)  # the entry has them
             entry["streamed"] = stream
             entry["type_map"] = gguf.type_map(tensors)
     return entry
@@ -247,19 +256,27 @@ def new_model_entry(path: str) -> Dict[str, Any]:
 def resident_bytes(entry: Dict[str, Any]) -> Tuple[Optional[int], str]:
     """(bytes per token, where they came from) by the resident-size convention.
 
-    The whole model as llama-bench reports it, or the file size, less two things that are
+    The whole model as llama-bench reports it, or the file size, less three things that are
     counted there and are not a rounding error: the per-layer token embedding of Gemma 3n
     and Gemma 4 E models, which can be half the file and of which one row is read per
-    token, and multi-token-prediction layers, which are not loaded at all.
+    token, multi-token-prediction layers, which are not loaded at all, and the experts that
+    a token is not routed to. None if that last number is not known.
     """
     size = entry.get("model_size") or entry.get("file_bytes")
     source = "llama-bench model_size" if entry.get("model_size") else "file size"
+    experts = entry.get("experts")
+    if experts and experts["reason"]:
+        return None, source
     less = [(entry.get(key) or 0, what) for key, what in (
         ("per_layer_embedding_bytes", "the per-layer token embedding"),
         ("nextn_bytes", "the multi-token-prediction layers"))]
+    if experts:
+        less.append((experts["bytes"] - experts["bytes_read"], "the experts a token does not use"))
     off = sum(n for n, _ in less)
     if size and size > off > 0:
         return size - off, source + " less " + " and ".join(what for n, what in less if n)
+    if experts and off:
+        return None, source  # the size cannot be of the whole model
     return size, source
 
 
@@ -512,7 +529,11 @@ def cmd_report(args: argparse.Namespace) -> int:
         print(f"wrote {args.markdown}")
     if args.plot:
         from . import plot
-        print(f"wrote {plot.roofline_figure(results, args.plot)}")
+        try:
+            print(f"wrote {plot.roofline_figure(results, args.plot)}")
+        except plot.PlotUnavailable as exc:
+            _eprint(f"error: no figure: {exc}")
+            return 1
     if not args.markdown and not args.plot:
         print(report.render(results))
     else:
@@ -855,7 +876,8 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         stream = entry.get("streamed")
         if stream and stream.get("streamed_bytes") and not args.file_bytes:
             entry["bytes_per_token"] = stream["streamed_bytes"]
-            entry["bytes_source"] = "streamed tensors (GGUF tensor map)"
+            entry["bytes_source"] = "streamed tensors (GGUF tensor map)" + (
+                ", with only the routed share of the experts" if entry.get("experts") else "")
         else:
             entry["bytes_per_token"], entry["bytes_source"] = resident_bytes(entry)
         models.append(entry)
@@ -1127,6 +1149,9 @@ def _advise_by_measuring(args: argparse.Namespace) -> int:
         entry = new_model_entry(path)
         stream = entry.get("streamed")
         print(f"  {entry['name']}")
+        unknown = (entry.get("experts") or {}).get("reason")
+        if unknown:
+            print(f"    no bytes per token: mixture-of-experts, and {unknown}")
         for t in threads:
             try:
                 r = bench.bench_model(binary, path, threads=t, n_prompt=128, n_gen=128,
@@ -1146,6 +1171,7 @@ def _advise_by_measuring(args: argparse.Namespace) -> int:
                 "streamed_MiB": round(sb / (1024 * 1024)) if sb else None,
                 "streamed_GBs": (dec * sb / 1e9) if sb else None,
                 "file_MiB": (entry.get("file_bytes") or 0) / (1024 * 1024),
+                **({"bytes_unknown": unknown} if unknown else {}),
             })
             print(f"    t={t:<3} decode {dec:7.2f} tok/s")
     if not measured:
@@ -1220,8 +1246,9 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--file-bytes", action="store_true",
                    help="count bytes per token as the whole model rather than the "
                         "tensors decode actually reads. Matches what `run` reports, "
-                        "including leaving out a per-layer token embedding and "
-                        "multi-token-prediction layers.")
+                        "including leaving out a per-layer token embedding, "
+                        "multi-token-prediction layers and the experts a token does not "
+                        "use.")
     d.add_argument("--gpu-layers", type=int, default=0, metavar="N",
                    help="layers to offload (default: 0, a CPU and system-RAM answer)")
     d.add_argument("--timeout", type=float, default=3600.0, metavar="SEC")

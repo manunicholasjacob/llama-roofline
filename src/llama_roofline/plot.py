@@ -84,7 +84,8 @@ def roofline_figure(results: Dict[str, Any], out_path: str,
     analysis = results.get("analysis", {})
     models = [m for m in analysis.get("models", []) if m.get("ok") and m.get("bytes_per_token")]
     if not models:
-        raise PlotUnavailable("no successful measurements to plot")
+        raise PlotUnavailable("no successful measurements with a known number of bytes per "
+                              "token to plot")
 
     peak = analysis.get("peak_read_GBs")
     fit = analysis.get("fit")

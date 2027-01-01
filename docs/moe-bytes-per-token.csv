@@ -1,0 +1,24 @@
+repository,file,revision,architecture,parts,experts,experts_used,bytes_per_token_0_2_5,bytes_per_token_now,figure
+kaitchup/Qwen4-35B-A3B-chimachima-kaiPTQ,Q2_K_S/Qwen4-35B-A3B-chimachima-kaiPTQ-Q2_K_S-00001-of-00002.gguf,7d9c497a3a4a03a179935141f7e798223a1dec3f,qwen4exp,2,256,8,11911260672,2527004160,average
+kaitchup/Qwen4-35B-A3B-chimachima-kaiPTQ,Q3_K_S/Qwen4-35B-A3B-chimachima-kaiPTQ-Q3_K_S-00001-of-00002.gguf,7d9c497a3a4a03a179935141f7e798223a1dec3f,qwen4exp,2,256,8,15907285504,2685338112,average
+kaitchup/Qwen4-35B-A3B-chimachima-kaiPTQ,IQ2_XS/Qwen4-35B-A3B-chimachima-kaiPTQ-IQ2_XS-00001-of-00002.gguf,7d9c497a3a4a03a179935141f7e798223a1dec3f,qwen4exp,2,256,8,9911265792,2326354432,average
+unsloth/Qwen3-30B-A3B-GGUF,Qwen3-30B-A3B-Q4_K_M.gguf,d5b1d57bd0b504ac62ae6c725904e96ef228dc74,qwen3moe,1,128,8,18375686144,1919596544,count
+unsloth/Qwen3.6-35B-A3B-GGUF,Qwen3.6-35B-A3B-UD-Q4_K_M.gguf,a483e9e6cbd595906af30beda3187c2663a1118c,qwen35moe,1,256,8,21583194624,2626185728,count
+unsloth/Qwen3.6-35B-A3B-MTP-GGUF,Qwen3.6-35B-A3B-UD-Q4_K_M.gguf,5bc3e238d916f48a861bac2f8a1990a0e9b7e98d,qwen35moe,1,256,8,21583194624,2626185728,count
+ggml-org/gpt-oss-20b-GGUF,gpt-oss-20b-MXFP4.gguf,41e8a94d15d62070b36cf4553a0250717ecf46b8,gpt-oss,1,32,4,11481229056,2574702336,count
+TheBloke/Mixtral-8x7B-Instruct-v0.1-GGUF,mixtral-8x7b-instruct-v0.1.Q4_K_M.gguf,fa1d3835c5d45a3a74c0b68805fcdc133dba2b6a,llama,1,8,2,26367025152,7341662208,count
+mradermacher/Mixtral-8x7B-Instruct-v0.1-GGUF,Mixtral-8x7B-Instruct-v0.1.Q4_K_M.gguf,e0e446c375c0e75c760879e8504e6e3515eb1c31,llama,1,8,2,28373999616,7895310336,count
+ggml-org/gemma-4-26B-A4B-it-GGUF,gemma-4-26B-A4B-it-Q4_0.gguf,1ca99aae748b4b01f609fa51eb23682ee5f00b85,gemma4,1,128,8,14602321016,2558837816,count
+unsloth/granite-4.0-h-tiny-GGUF,granite-4.0-h-tiny-Q4_K_M.gguf,56b37fdc52891304726c4a0a8b140dd1fc1582d5,granitehybrid,1,64,6,4251226368,937152768,count
+unsloth/GLM-4.5-Air-GGUF,GLM-4.5-Air-Q2_K.gguf,506d64aa8c5cfe9dbbf00bc7a15739438f83204d,glm4moe,1,128,8,43641993728,5686819328,count
+unsloth/GLM-4.7-Flash-GGUF,GLM-4.7-Flash-Q4_K_M.gguf,0d32489ecb9db6d2a4fc93bd27ef01519f95474d,deepseek2,1,64,4,18124442112,2402683392,count
+unsloth/DeepSeek-V3.2-GGUF,Q4_K_M/DeepSeek-V3.2-Q4_K_M-00001-of-00009.gguf,a787696863bafd5c736955ef81cc869a0bf6178a,deepseek2,9,256,8,404871446528,23199875072,count
+unsloth/Llama-4-Scout-17B-16E-Instruct-GGUF,Llama-4-Scout-17B-16E-Instruct-Q2_K.gguf,72a6853f56a66dc13a3a4b6bdc9cf7ee4c364b47,llama4,1,16,1,39210775296,6416560896,count
+allenai/OLMoE-1B-7B-0924-Instruct-GGUF,olmoe-1b-7b-0924-instruct-q4_k_m.gguf,02ab6ea6894a8418eb14f6d8ee1bfb08bd298080,olmoe,1,64,8,4153780224,740665344,count
+LiquidAI/LFM2-8B-A1B-GGUF,LFM2-8B-A1B-Q4_K_M.gguf,145e98524a2ed11d35a45e0080febcee063749b6,lfm2moe,1,32,4,5042386688,962475776,count
+unsloth/Qwen3.8-Flash-Next-GGUF,Q8_0/Qwen3.8-Flash-Next-Q8_0-00001-of-00006.gguf,f5d175de2cf7f720d45d6064019a81fcf056e986,qwen4exp,6,512,10,133138316800,7299366400,count
+inclusionAI/Ling-mini-2.0-GGUF,Ling-mini-2.0-Q4_K_M.gguf,eaf4868610e601298e6f00381b2f7e6946a0e432,bailingmoe2,1,256,8,9724001280,782859264,count
+ggml-org/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF,NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q4_0.gguf,75d8aba6a80eb9481ae3802f39ed8abb06d6e2e0,nemotron_h_moe,1,128,6,18515854080,2767055616,count
+kaitchup/Qwen4-35B-A3B-chimachima-kaiPTQ,IQ2_XXS/Qwen4-35B-A3B-chimachima-kaiPTQ-IQ2_XXS-00001-of-00002.gguf,7d9c497a3a4a03a179935141f7e798223a1dec3f,qwen4exp,2,256,8,7988000512,1881597696,average
+YanissAmz/Nemotron-3-Puzzle-75B-A9B-GGUF,Puzzle-75B-A9B-Q4_K_M-00001-of-00002.gguf,e21be7c56ae98f1d4f95e771c76a55593a17ea32,nemotron_h_moe,2,512,4 to 18,48923160576,5645389824,count
+mradermacher/GroveMoE-Inst-GGUF,GroveMoE-Inst.Q4_K_M.gguf,4dec2e9eaf01d5150d5b45a7d7c95c6220aaad7f,grovemoe,1,128,,19986298880,,not known

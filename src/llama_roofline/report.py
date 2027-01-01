@@ -84,11 +84,28 @@ def _old_accounting(results: Dict[str, Any], model: Dict[str, Any]) -> bool:
     return (results.get("bytes_accounting") or 1) < 2
 
 
+def _all_experts_counted(model: Dict[str, Any]) -> bool:
+    """True for a mixture-of-experts model measured by 0.2.5 or earlier.
+
+    Those counted every expert as read for every token, and saved no ``experts``.
+    """
+    return bool(model.get("is_moe")) and "experts" not in model
+
+
+def _no_bytes(model: Dict[str, Any]) -> Optional[str]:
+    """Why there is no verdict or ceiling for a mixture-of-experts model, or None."""
+    if _all_experts_counted(model):
+        return ("the version of llama-roofline that measured it counted every expert as read "
+                "for every token. Measure it again")
+    return (model.get("experts") or {}).get("reason")
+
+
 def measure_again(results: Dict[str, Any]) -> Optional[str]:
-    """A warning naming the models whose saved bytes per token may be too high, or None.
+    """A warning naming the models whose saved bytes per token are or may be too high, or None.
 
     Bytes per token cannot be corrected from a results file, which does not list the
-    tensors. A model whose architecture was not recorded is not named.
+    tensors. A model whose architecture was not recorded is not named, unless it is a
+    mixture of experts, which was recorded in every version.
     """
     named = []
     for m in (results.get("analysis") or {}).get("models", []):
@@ -99,15 +116,24 @@ def measure_again(results: Dict[str, Any]) -> Optional[str]:
                 arch in _PER_LAYER_ARCHS or arch in _NEXTN_ARCHS
                 or (streamed and arch in _POSITION_ARCHS)):
             named.append(f"{m.get('name')} ({arch})")
-    if not named:
+    moe = [f"{m.get('name')} ({m.get('arch') or 'unknown architecture'})"
+           for m in (results.get("analysis") or {}).get("models", []) if _all_experts_counted(m)]
+    if not named and not moe:
         return None
     version = results.get("measured_with") or results.get("tool_version")
     return ("measure again: these results were measured with llama-roofline "
-            f"{version or 'of an unknown version'}. Up to 0.2.4 it counted some tensors as "
-            "read on every token that decode does not read in full. The bytes per token of "
-            + ", ".join(named) + " may be too high, and with them the GB/s, the percentage "
-            "of the ceiling, the verdict and any fit that includes them. Re-rendering or "
-            "reanalyzing this file does not correct that.")
+            f"{version or 'of an unknown version'}. "
+            + ("Up to 0.2.4 it counted some tensors as "
+               "read on every token that decode does not read in full. The bytes per token of "
+               + ", ".join(named) + " may be too high, and with them the GB/s, the percentage "
+               "of the ceiling, the verdict and any fit that includes them. " if named else "")
+            + ("Up to 0.2.5 it counted every expert of a mixture-of-experts model as read for "
+               "every token, and a token uses only a few of them. The bytes per token, the "
+               "GB/s and the percentage of the ceiling of " + ", ".join(moe) + " are too "
+               "high, usually several times, so a verdict that its decode is memory-bound "
+               "may be wrong, a ceiling in tok/s is too low, and a size comparison with "
+               "another model is wrong. " if moe else "")
+            + "Re-rendering or reanalyzing this file does not correct that.")
 
 
 def _caveats(results: Dict[str, Any]) -> List[str]:
@@ -132,6 +158,10 @@ def _caveats(results: Dict[str, Any]) -> List[str]:
         if "multi-token" in sources:
             standing[0] += (" Multi-token-prediction layers are left out, because "
                             "current llama.cpp does not load them by default.")
+    if any(m.get("experts") for m in analysis.get("models", [])):
+        standing[0] = standing[0].replace(", or for MoE models.", ".") + (
+            " For a mixture-of-experts model only the routed share of the expert tensors is "
+            "counted: a token uses a fixed number of experts in each layer.")
     if analysis.get("peak_read_GBs"):
         measured = (results.get("membw") or {}).get("source") == "measured"
         standing.insert(1, CEILING_CAVEAT_MEASURED if measured else CEILING_CAVEAT_SUPPLIED)
@@ -200,15 +230,17 @@ def _advice(analysis: Dict[str, Any]) -> List[str]:
 
     span = analysis.get("frontier_span")
     if span and span.get("speed_ratio") and span["size_ratio"] > 1.05:
-        out.append(f"Measured on your models: {span['smallest']} is {span['size_ratio']:.2f}x "
-                   f"smaller than {span['largest']} and decodes {span['speed_ratio']:.2f}x "
-                   f"faster. Bytes in, tokens out.")
+        out.append(f"Measured on your models: {_span(span)}"
+                   + ("" if span.get("moe") else " Bytes in, tokens out."))
 
     knee = analysis.get("decode_thread_knee")
     if knee:
+        # Mixture-of-experts models get no verdict here, so nothing says they wait on memory.
+        only_moe = all(m.get("is_moe") for m in analysis.get("models", []) if m.get("ok"))
         out.append(f"Best decode thread count: {knee}. Past that, extra threads add contention, "
-                   f"not throughput: decode is waiting on memory, and more waiters do not make "
-                   f"the memory faster.")
+                   "not throughput" + ("." if only_moe else
+                   ": decode is waiting on memory, and more waiters do not make "
+                   "the memory faster."))
     losses = [m.get("decode_loss_at_max_threads_pct") for m in analysis.get("models", [])]
     losses = [x for x in losses if x and x > 2]
     if losses:
@@ -228,6 +260,15 @@ def _advice(analysis: Dict[str, Any]) -> List[str]:
     return out
 
 
+def _span(span: Dict[str, Any]) -> str:
+    """The comparison of the models that read the fewest and the most bytes per token."""
+    if span.get("moe"):
+        return (f"{span['smallest']} reads {span['size_ratio']:.2f}x fewer bytes per token than "
+                f"{span['largest']} and decodes {span['speed_ratio']:.2f}x faster.")
+    return (f"{span['smallest']} is {span['size_ratio']:.2f}x smaller than {span['largest']} "
+            f"and decodes {span['speed_ratio']:.2f}x faster.")
+
+
 def _bullets(items: List[str], marker: str = "*", width: int = 68) -> List[str]:
     """Wrap prose into indented terminal bullets."""
     lines: List[str] = []
@@ -236,6 +277,12 @@ def _bullets(items: List[str], marker: str = "*", width: int = 68) -> List[str]:
         lines.append(f"  {marker} {wrapped[0]}")
         lines.extend(f"    {rest}" for rest in wrapped[1:])
     return lines
+
+
+def _bw(model: Dict[str, Any]) -> str:
+    if not model.get("bytes_per_token") and _no_bytes(model):
+        return "-"
+    return f"{model.get('decode_bw_GBs') or 0:.1f}"
 
 
 def _model_table(analysis: Dict[str, Any]) -> List[str]:
@@ -253,11 +300,13 @@ def _model_table(analysis: Dict[str, Any]) -> List[str]:
             f"{m['decode_ts']:>9.1f}t"
             f"{(m.get('prefill_ts') or 0):>9.0f}t"
             f"{m.get('decode_threads', '?'):>5}"
-            f"{(m.get('decode_bw_GBs') or 0):>8.1f}"
+            f"{_bw(m):>8}"
             f"{(f'{util:.0f}%' if util else '-'):>7}"
         )
     if any(m.get("is_moe") for m in rows):
-        out.append("  (*) MoE model: bytes-per-token is below the file size; excluded from the fit.")
+        out.append("  MoE models: size counts every expert, which is too much; measure again."
+                   if any(_all_experts_counted(m) for m in rows) else
+                   "  MoE models: size counts only the experts a token uses; excluded from the fit.")
     return out
 
 
@@ -409,7 +458,7 @@ def render_markdown(results: Dict[str, Any]) -> str:
             f"| {m['name']}{' *(MoE)*' if m.get('is_moe') else ''} | {m.get('quant') or '?'} "
             f"| {_gb(m.get('bytes_per_token'))} | {m['decode_ts']:.1f} "
             f"| {(m.get('prefill_ts') or 0):.0f} | {m.get('decode_threads', '?')} "
-            f"| {(m.get('decode_bw_GBs') or 0):.1f} | {f'{u:.0f}%' if u else '-'} |"
+            f"| {_bw(m)} | {f'{u:.0f}%' if u else '-'} |"
         )
     L.append("")
     L.append("## What this means")
@@ -446,11 +495,23 @@ def _tok_ceiling(model: Dict[str, Any], peak_GBs: Optional[float]) -> Optional[f
     return peak_GBs * 1e9 / b
 
 
+def _primary(models: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The model the answer is about: the one nearest the ceiling, if that is known."""
+    return max([m for m in models if not _no_bytes(m)] or models,
+               key=lambda m: m.get("bw_util_pct") or 0)
+
+
 def _headline(model: Dict[str, Any], analysis: Dict[str, Any]) -> List[str]:
     """Two or three sentences that answer the question the user actually asked."""
     util = model.get("bw_util_pct")
     peak = analysis.get("peak_read_GBs")
     out: List[str] = []
+    unknown = _no_bytes(model)
+    if unknown:
+        out.append(f"No verdict for {model['name']}, which decodes {model['decode_ts']:.1f} "
+                   f"tok/s at {model.get('decode_threads', '?')} threads. It is a "
+                   f"mixture-of-experts model, and {unknown}.")
+        return out
     if util is None:
         out.append("Decode measured, but with no memory ceiling to compare it against "
                    "there is no verdict. Re-run without --skip-membw.")
@@ -495,6 +556,11 @@ def _thread_verdict(model: Dict[str, Any]) -> Optional[str]:
     if loss < 2:
         return (f"Threads: {knee} is enough. Going to {top['threads']} changed decode by "
                 f"under 2%, so the extra cores are doing nothing for generation.")
+    if _no_bytes(model) or (model.get("experts")
+                            and (model.get("bw_util_pct") or 0) < HARD_BOUND_PCT_TEXT):
+        # Nothing says that this mixture-of-experts model is waiting on memory.
+        return (f"Threads: use {best['threads']}. Running {top['threads']} cost "
+                f"{loss:.0f}% of decode throughput.")
     return (f"Threads: use {best['threads']}. Running {top['threads']} cost "
             f"{loss:.0f}% of decode throughput, because decode is waiting on memory and "
             f"more waiters do not make memory faster.")
@@ -502,7 +568,7 @@ def _thread_verdict(model: Dict[str, Any]) -> Optional[str]:
 
 def _streamed_note(model: Dict[str, Any]) -> Optional[str]:
     s = model.get("streamed")
-    if not s:
+    if not s or _no_bytes(model):
         return None
     total, streamed = s["total_bytes"], s["streamed_bytes"]
     if not total or not streamed:
@@ -521,6 +587,14 @@ def _streamed_note(model: Dict[str, Any]) -> Optional[str]:
         why.append(f"the {' and '.join(lookups)} embeddings are row lookups")
     if s.get("nextn_bytes"):
         why.append("the multi-token-prediction layers are not loaded by default")
+    experts = model.get("experts")
+    if experts and experts["used"]:
+        used = experts["used"]
+        used = f"{used[0]} to {used[1]}" if isinstance(used, list) else used
+        why.append(f"a token uses {used} of {experts['count']} experts in each layer")
+        return (f"This model reads {streamed / 1e6:.0f} MB per token, not the "
+                f"{total / 1e6:.0f} MB the file weighs: {' and '.join(why)}. The output head "
+                f"alone is {s['head_share_pct']:.0f}% of what is read.")
     return (f"This model reads {streamed / 1e6:.0f} MB per token, not the "
             f"{total / 1e6:.0f} MB the file weighs: {' and '.join(why)}, "
             f"so {gap:.0f}% of the file never moves during generation. The output head "
@@ -575,7 +649,7 @@ def render_diagnosis(results: Dict[str, Any]) -> str:
         L.append(RULE)
         return "\n".join(L)
 
-    primary = max(models, key=lambda m: m.get("bw_util_pct") or 0)
+    primary = _primary(models)
     L.append("  THE ANSWER")
     L.append(THIN)
     for para in _headline(primary, analysis):
@@ -589,7 +663,7 @@ def render_diagnosis(results: Dict[str, Any]) -> str:
     if tv:
         advice.append(tv)
     util = primary.get("bw_util_pct")
-    if util and util >= HARD_BOUND_PCT_TEXT:
+    if util and util >= HARD_BOUND_PCT_TEXT and not _no_bytes(primary):
         advice.append("Size is the only dial that moves this. Halving the bytes read per "
                       "token roughly doubles tok/s, which is why a smaller model or a "
                       "lower quantization buys speed almost exactly in proportion to the "
@@ -598,9 +672,7 @@ def render_diagnosis(results: Dict[str, Any]) -> str:
                       "Run `llama-roofline advise` to see what has been measured.")
     span = analysis.get("frontier_span")
     if span and span.get("speed_ratio") and span["size_ratio"] > 1.05:
-        advice.append(f"Measured here: {span['smallest']} is {span['size_ratio']:.2f}x "
-                      f"smaller than {span['largest']} and decodes "
-                      f"{span['speed_ratio']:.2f}x faster.")
+        advice.append(f"Measured here: {_span(span)}")
     scaling = analysis.get("prefill_scaling")
     if scaling and scaling > 1.5:
         advice.append(f"Prompt processing is the opposite case: it scaled {scaling:.1f}x "
@@ -679,7 +751,7 @@ def render_diagnosis_markdown(results: Dict[str, Any]) -> str:
             L.append(f"- {m['name']}: {error}")
         return "\n".join(L)
 
-    primary = max(models, key=lambda m: m.get("bw_util_pct") or 0)
+    primary = _primary(models)
     L.append("## The answer")
     L.append("")
     for para in _headline(primary, analysis):
@@ -696,7 +768,7 @@ def render_diagnosis_markdown(results: Dict[str, Any]) -> str:
         L.append(
             f"| {m['name']} | {m.get('quant') or '?'} | {_gb(m.get('bytes_per_token'))} "
             f"| {m['decode_ts']:.1f} | {(m.get('prefill_ts') or 0):.0f} "
-            f"| {m.get('decode_threads', '?')} | {(m.get('decode_bw_GBs') or 0):.1f} "
+            f"| {m.get('decode_threads', '?')} | {_bw(m)} "
             f"| {f'{u:.0f}%' if u else '-'} |")
     L.append("")
     bs = primary.get("bytes_source")

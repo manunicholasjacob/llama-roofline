@@ -129,19 +129,53 @@ asked to (`load_mtp` in `llama_model_default_params` is false, since pull reques
 July 2026), and ordinary decode does not run them in any version, but `model_size` in llama-bench's JSON includes them. With speculative decoding
 switched on they are read, and this tool does not model that.
 
+**Both count only the experts a token uses.** A mixture-of-experts model keeps the experts of
+a layer in one tensor per projection: `ffn_gate_exps`, `ffn_up_exps` and `ffn_down_exps`, or
+`ffn_gate_up_exps` for the first two in one, with the expert number as the last dimension.
+llama.cpp multiplies by them with `ggml_mul_mat_id`, which goes through the experts and skips
+those no token was routed to. So one token reads
+
+```
+expert bytes read = expert tensor bytes * expert_used_count / expert_count
+```
+
+with both counts from the header, and a separate `expert_used_count` for each layer where the
+header gives a list. Shared experts (`_shexp`), the router (`ffn_gate_inp`) and everything else
+are read in full. Expert tensors inside a prediction layer are already left out with that layer
+and do not come off again.
+
+How far to trust it:
+
+- It is a count, not an average. Which experts are read changes from token to token and from
+  layer to layer. How many does not, and the experts of one tensor all have the same size.
+- The ceiling made from it is an upper bound if what is read comes from memory. An expert that
+  is still in the CPU cache from an earlier token does not. That is unlikely when one token
+  reads far more than the last-level cache holds, and possible for a small model on a CPU
+  with a large cache. A dense model has the same condition.
+- It is an estimate, and is marked as one, where the experts of a tensor have different sizes.
+  The kaiLLM files that pack experts into `ffn_*_exps.itq.stream` are the known case. The tool
+  uses the average size. In one such file (Qwen4 35B A3B chimachima-kaiPTQ Q2_K_S) the average
+  is 303 MB of experts per token, and the file's own manifest puts the smallest and largest
+  possible at 221 and 440 MB. Together with the 2224 MB read on every token, that is 2445 to
+  2664 MB.
+- There is no figure, ceiling or verdict if a count is missing or does not fit the tensor
+  shapes, or if expert tensors have names this version does not know. GroveMoE's `_chexps` are
+  one example: two of the experts a token uses can share one of them.
+
+Versions up to 0.2.5 counted every expert as read for every token.
+
 The tensor-table parse is checked against an external result rather than against itself.
 A separate format study parsed the per-tensor type maps of eight canonical Qwen2.5-0.5B
 artifacts and reported their streamed sizes as 317, 330, 330, 332, 334, 374, 477 and
 501 MiB. This tool's parser, given the same eight files, returns every one of them to
 within 0.2%.
 
-Both conventions are exact for a dense transformer at short context, and both are wrong
-in the same two known ways:
+Both conventions are exact for a dense transformer at short context. Two cases differ:
 
-- **Mixture of experts.** Only the routed experts are read per token, so bytes-per-token
-  is far below the model size. The tool parses the GGUF header, detects `expert_count`,
-  flags such models, plots them with a distinct marker, and **excludes them from the
-  fit** rather than quietly bending the line.
+- **Mixture of experts.** Counted as described above. The fit tests the dense case, where a
+  token reads nearly the whole model, so these models are plotted with a distinct marker and
+  **excluded from the fit** rather than quietly bending the line. How close such a model can
+  get to the ceiling has not been measured here.
 - **Long context.** The KV cache is read per token too, and it grows with context length.
   At the default 128-token generation it is negligible next to the weights. At long
   context it is not, and the roofline stops predicting throughput. This is measured, not

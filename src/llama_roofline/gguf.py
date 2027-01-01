@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import re
 import struct
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 MAGIC = b"GGUF"
 
@@ -139,7 +139,11 @@ def _check_within(f) -> None:
                             "download?)")
 
 
-def _read_value(f, vtype: int, _depth: int = 0) -> Any:
+# An array with one number per layer is kept if it is no longer than this.
+_MAX_LAYERS = 4096
+
+
+def _read_value(f, vtype: int, _depth: int = 0, keep: bool = False) -> Any:
     if vtype == _STRING:
         return _read_string(f)
     if vtype == _ARRAY:
@@ -149,6 +153,8 @@ def _read_value(f, vtype: int, _depth: int = 0) -> Any:
         (count,) = struct.unpack("<Q", _read(f, 8))
         # Token vocabularies are huge and useless to us: skip past them cheaply.
         if etype in _SCALAR_FMT:
+            if keep and count <= _MAX_LAYERS:
+                return [_read_scalar(f, etype) for _ in range(count)]
             _skip(f, struct.calcsize(_SCALAR_FMT[etype]) * count, count)
             return {"_array": True, "type": etype, "len": count, "skipped": True}
         for _ in range(count):
@@ -202,7 +208,8 @@ def _read_header(f, max_kv: int = 4096, only_general: bool = False):
         if only_general and not key.startswith("general."):
             return kv, n_tensors
         (vtype,) = struct.unpack("<I", _read(f, 4))
-        kv[key] = _read_value(f, vtype)
+        # The one array needed here: some models use more experts in some layers than in others.
+        kv[key] = _read_value(f, vtype, keep=key.endswith(".expert_used_count"))
     _check_within(f)
     return kv, n_tensors
 
@@ -387,24 +394,145 @@ def nextn_bytes(tensors: List[Dict[str, Any]]) -> int:
     whole block is counted here. A file made only of these blocks is a draft model on its
     own: it reads all of them, so the answer is 0.
     """
-    blocks: Dict[str, int] = {}
-    extra = set()
+    extra = _nextn_blocks(tensors)
+    return sum(t["bytes"] or 0 for t in tensors if _block(t) in extra)
+
+
+def _block(tensor: Dict[str, Any]) -> Optional[str]:
+    m = _BLOCK_RE.match(tensor["name"])
+    return m.group(1) if m else None
+
+
+def _nextn_blocks(tensors: List[Dict[str, Any]]) -> Set[Optional[str]]:
+    """The block numbers ``nextn_bytes`` counts."""
+    blocks, extra = set(), set()
     for t in tensors:
         m = _BLOCK_RE.match(t["name"])
         if m:
-            blocks[m.group(1)] = blocks.get(m.group(1), 0) + (t["bytes"] or 0)
+            blocks.add(m.group(1))
             if m.group(2):
                 extra.add(m.group(1))
-    if len(extra) == len(blocks):
-        return 0
-    return sum(blocks[n] for n in extra)
+    return set() if extra == blocks else extra
 
 
-def streamed_bytes(tensors: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+# The experts of a layer, as llama.cpp names them (src/llama-arch.cpp): one tensor per
+# projection with the expert number as its last dimension. gate_up is gate and up in one.
+# ggml_mul_mat_id multiplies by the slices of the experts a token is routed to and does not
+# touch the others; biases and scales are fetched by expert number too. Shared experts
+# (_shexp), the router (ffn_gate_inp) and exp_probs_b are read in full and do not match.
+_EXPERTS_RE = re.compile(r"^blk\.(\d+)\.ffn_(?:gate|down|up|gate_up)_exps\."
+                         r"(?:weight|bias|scale|itq\.post_output_scale)$")
+# Older files, the first Mixtral ones among them, have a tensor for every expert.
+_ONE_EXPERT_RE = re.compile(r"^(blk\.(\d+)\.ffn_(?:gate|down|up))\.(\d+)\.(?:weight|bias)$")
+# kaiLLM files pack the experts of a layer one after the other, not all to the same size,
+# and the tensor table does not say where each one starts.
+_PACKED_EXPERTS_RE = re.compile(r"^blk\.(\d+)\.ffn_(?:gate|down|up|gate_up)_exps\.itq\.stream$")
+# Named like experts and not split by expert, or a few KB: counted in full.
+_BESIDE_EXPERTS_RE = re.compile(r"^blk\.\d+\.ffn_(?:norm_exps\.weight|"
+                                r"\w+_exps\.itq\.(?:su|sv|wscale))$")
+_EXPERT_LIKE_RE = re.compile(r"_(?:ch)?exps\.")
+
+
+def _positive(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def expert_reads(tensors: List[Dict[str, Any]],
+                 kv: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """How much of its expert tensors a mixture-of-experts model reads for one token.
+
+    Returns None for a model without experts. Otherwise ``bytes`` is the size of the routed
+    expert tensors and ``bytes_read`` the part one token reads. Which experts that is changes
+    from token to token. How many it is does not, and the experts of a tensor all have one
+    size, so this is a count. Where they are packed to different sizes it is the average
+    over the experts, and ``estimate`` is True.
+
+    ``count`` is the number of experts and ``used`` how many a token uses in each layer, or
+    ``[fewest, most]`` if the layers differ. When the header does not settle the matter,
+    ``bytes_read`` is None and ``reason`` says why.
+
+    Prediction layers are left out, as ``nextn_bytes`` already counts them whole.
+    """
+    arch = kv.get("general.architecture")
+    prefix = f"{arch}." if isinstance(arch, str) else ""
+    count, used = kv.get(prefix + "expert_count"), kv.get(prefix + "expert_used_count")
+    named = [t for t in tensors
+             if _EXPERT_LIKE_RE.search(t["name"]) or _ONE_EXPERT_RE.match(t["name"])]
+    if not named and not (_positive(count) and count > 1):
+        return None
+    out: Dict[str, Any] = {"count": count if _positive(count) else None, "used": None,
+                           "bytes": 0, "bytes_read": None, "estimate": False, "reason": None}
+
+    def unknown(reason: str) -> Dict[str, Any]:
+        out.update(reason=reason, bytes=None, estimate=False)
+        return out
+
+    if not _positive(count):
+        return unknown(f"the header does not say how many experts there are "
+                       f"({prefix}expert_count)")
+    if not named:
+        return unknown(f"the header says {count} experts, but no tensor holds them under a "
+                       "name this version knows")
+    if used is None:
+        return unknown("the header does not say how many experts a token uses "
+                       f"({prefix}expert_used_count)")
+
+    left_out = _nextn_blocks(tensors)
+    read = 0
+    uses: Set[int] = set()
+    separate: Dict[str, List[Dict[str, Any]]] = {}
+    for t in named:
+        name = t["name"]
+        if _block(t) in left_out or _BESIDE_EXPERTS_RE.match(name):
+            continue
+        merged, packed = _EXPERTS_RE.match(name), _PACKED_EXPERTS_RE.match(name)
+        one = _ONE_EXPERT_RE.match(name)
+        m = merged or packed
+        if one:
+            layer = int(one.group(2))
+            separate.setdefault(one.group(1) + name[one.end(3):], []).append(t)
+        elif m:
+            layer = int(m.group(1))
+        else:
+            return unknown(f"{name} is stored in a way this version does not know")
+        if merged and t["dims"][-1:] != [count]:
+            return unknown(f"the shape of {name} does not fit the {count} experts in the "
+                           "header")
+        if t["bytes"] is None:
+            return unknown(f"the size of {name} is not known")
+        here = used
+        if isinstance(used, list):
+            here = used[layer] if layer < len(used) else None
+        if not _positive(here):
+            return unknown(f"{prefix}expert_used_count has no usable number for layer {layer}")
+        if here > count:
+            return unknown(f"{prefix}expert_used_count is {here}, more than the {count} "
+                           "experts there are")
+        uses.add(here)
+        out["estimate"] = out["estimate"] or bool(packed)
+        out["bytes"] += t["bytes"]
+        read += t["bytes"] * here // count
+    for name, each in separate.items():
+        if len(each) != count:
+            return unknown(f"{name} has {len(each)} experts where the header says {count}")
+        out["estimate"] = out["estimate"] or len({t["bytes"] for t in each}) > 1
+    out["bytes_read"] = read
+    if uses:
+        out["used"] = min(uses) if len(uses) == 1 else [min(uses), max(uses)]
+    return out
+
+
+def streamed_bytes(tensors: List[Dict[str, Any]],
+                   kv: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """Bytes read per generated token, and how that splits.
 
     Returns None if any tensor could not be sized, because a partial total would be
     worse than no total.
+
+    ``kv`` is the metadata from ``read_gguf``. A mixture-of-experts model needs it: only the
+    experts a token is routed to are read, and the metadata says how many that is. The result
+    for such a model has an ``experts`` key (see ``expert_reads``), and ``streamed_bytes`` in
+    it is None if the number cannot be known.
     """
     if not tensors or any(t["bytes"] is None for t in tensors):
         return None
@@ -417,8 +545,13 @@ def streamed_bytes(tensors: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     per_layer = per_layer_embedding_bytes(tensors)
     position = sum(t["bytes"] for t in tensors if t["name"] in _POSITION_EMBED_NAMES)
     nextn = nextn_bytes(tensors)
-    streamed = total - per_layer - position - nextn - (0 if tied else embed)
-    return {
+    streamed: Optional[int] = total - per_layer - position - nextn - (0 if tied else embed)
+    experts = expert_reads(tensors, kv or {})
+    if experts:
+        experts["bytes_per_token_all_experts"] = streamed
+        streamed = (None if experts["reason"]
+                    else streamed - experts["bytes"] + experts["bytes_read"])
+    out = {
         "total_bytes": total,
         "streamed_bytes": streamed,
         "embedding_bytes": embed,
@@ -430,6 +563,9 @@ def streamed_bytes(tensors: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         "head_share_pct": (100.0 * (embed if tied else head) / streamed) if streamed else None,
         "n_tensors": len(tensors),
     }
+    if experts:
+        out["experts"] = experts
+    return out
 
 
 def type_map(tensors: List[Dict[str, Any]]) -> Dict[str, int]:

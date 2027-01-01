@@ -93,33 +93,47 @@ def analyze(models: List[Dict[str, Any]], peak_read_GBs: Optional[float]) -> Dic
     """Full roofline analysis over a set of benchmarked models."""
     summaries = [summarize_model(m) for m in models]
     ok = [m for m in summaries if m.get("ok") and m.get("bytes_per_token")]
+    # Measured, and with no bytes per token because nothing says how many experts it uses.
+    unknown = [m for m in summaries if m.get("ok") and not m.get("bytes_per_token")
+               and (m.get("experts") or {}).get("reason")]
 
     analysis: Dict[str, Any] = {
         "models": summaries,
         "peak_read_GBs": peak_read_GBs,
-        "n_models_ok": len(ok),
+        "n_models_ok": len(ok) + len(unknown),
         "warnings": [],
         "fit": None,
         "verdict": None,
     }
-    if not ok:
+    if not ok and not unknown:
         analysis["warnings"].append("no model produced a decode measurement; nothing to analyze")
         return analysis
 
-    # MoE models read only the active experts per token, so their bytes-per-token is
-    # well below the file size. Including them would bend the fit; report separately.
+    for m in unknown:
+        analysis["warnings"].append(
+            f"no GB/s, percentage or ceiling for {m['name']}: it is a mixture-of-experts "
+            f"model, and {m['experts']['reason']}.")
+    for m in ok:
+        if (m.get("experts") or {}).get("estimate"):
+            analysis["warnings"].append(
+                f"the bytes per token of {m['name']} are an estimate, and so are its GB/s, "
+                "percentage and ceiling: its experts do not all have one size, so what a "
+                "token reads depends on which ones it uses.")
+
+    # The fit tests the dense case, one pass over nearly all the weights per token. A MoE
+    # model reads scattered slices of some tensors instead, so it is reported separately.
     dense = [m for m in ok if not m.get("is_moe")]
     moe = [m for m in ok if m.get("is_moe")]
     if moe:
         analysis["warnings"].append(
-            "excluded from the fit (mixture-of-experts -- only the active experts are read "
-            "per token, so bytes-per-token is far below the model size): "
+            "excluded from the fit (mixture-of-experts -- a token reads some of the experts "
+            "and not nearly the whole model, which is the case the fit tests): "
             + ", ".join(m["name"] for m in moe)
         )
 
     # A slope needs two sizes. Two entries that read the same number of bytes are one point
     # measured twice, or two models that cannot show how speed changes with size.
-    fit_set = dense or ok
+    fit_set = dense
     if len({m["bytes_per_token"] for m in fit_set}) >= 2:
         analysis["fit"] = fit_through_origin(
             [m["bytes_per_token"] for m in fit_set],
@@ -132,7 +146,7 @@ def analyze(models: List[Dict[str, Any]], peak_read_GBs: Optional[float]) -> Dic
             "Add a second model of a different size (or the same model at another quant) "
             "to test whether tok/s really scales as 1/bytes."
         )
-    else:
+    elif fit_set:
         analysis["warnings"].append(
             f"all {len(fit_set)} models benchmarked read the same number of bytes per token "
             "-- the roofline slope cannot be fitted. Add a model of a different size to "
@@ -197,6 +211,8 @@ def analyze(models: List[Dict[str, Any]], peak_read_GBs: Optional[float]) -> Dic
             "size_ratio": hi["bytes_per_token"] / lo["bytes_per_token"],
             "speed_ratio": lo["decode_ts"] / hi["decode_ts"] if hi["decode_ts"] else None,
         }
+        if lo.get("is_moe") or hi.get("is_moe"):
+            analysis["frontier_span"]["moe"] = True  # fewer bytes read is not a smaller file
 
     # Only models that actually swept threads have a meaningful knee; a model measured at
     # a single thread count would otherwise "vote" for whatever setting it happened to use.
