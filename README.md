@@ -485,7 +485,8 @@ Read these before quoting a number.
   `--gpu-layers 0` is the default for that reason.
 - **Bytes-per-token is a short-context figure.** `diagnose` counts the tensors decode
   actually reads and `run` counts the model's resident size, and both are exact for a
-  dense transformer with a nearly empty KV cache and an overestimate once the cache grows.
+  dense transformer with a nearly empty KV cache. Once the cache grows they are an
+  underestimate, because the cache is read as well, and a ceiling in tok/s is too high.
   Treat every percentage here as a short-context result.
 - **Mixture-of-experts models are counted, not fitted.** A token reads only the experts it is
   routed to. The header says how many that is, and the tool counts that share of the expert

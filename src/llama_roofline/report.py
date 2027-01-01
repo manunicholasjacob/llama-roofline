@@ -12,11 +12,16 @@ from typing import Any, Dict, List, Optional
 RULE = "=" * 72
 THIN = "-" * 72
 
+# The cache is read on every token and is not counted, so the count is then too low.
+_EXACT_WHEN = (
+    "That is exact for a dense transformer at short context. Once the KV cache grows large "
+    "it is an underestimate, because the cache is read as well, and a ceiling in tok/s is "
+    "too high."
+)
+
 # Always true, regardless of what was measured.
 STANDING_CAVEATS = [
-    "bytes-per-token is taken as the model's resident size. That is exact for a dense "
-    "transformer at short context and an overestimate once the KV cache grows large, or "
-    "for MoE models.",
+    "bytes-per-token is taken as the model's resident size. " + _EXACT_WHEN,
     "Numbers are throughput only. Nothing here measures output quality.",
 ]
 
@@ -28,18 +33,14 @@ _STREAMED_CAVEAT_START = (
     "row of it rather than streaming it, unless the model ties the embedding to the "
     "output head, in which case it is streamed in full and counted. "
 )
-_STREAMED_CAVEAT_END = (
-    "That is exact for a dense transformer at short context and an overestimate once the "
-    "KV cache grows large, or for MoE models."
-)
 STREAMED_CAVEAT = (
     _STREAMED_CAVEAT_START
     + "A per-layer token embedding (Gemma 3n, Gemma 4 E models and a few others), a "
       "position embedding and multi-token-prediction layers are excluded too. "
-    + _STREAMED_CAVEAT_END
+    + _EXACT_WHEN
 )
 # What was true of results written by 0.2.4 and earlier, which excluded none of the three.
-STREAMED_CAVEAT_BEFORE_0_2_5 = _STREAMED_CAVEAT_START + _STREAMED_CAVEAT_END
+STREAMED_CAVEAT_BEFORE_0_2_5 = _STREAMED_CAVEAT_START + _EXACT_WHEN
 
 # Architectures (general.architecture) with tensors that 0.2.4 and earlier counted as read
 # in full, from the models in llama.cpp that declare them. Not every file of these
@@ -159,7 +160,7 @@ def _caveats(results: Dict[str, Any]) -> List[str]:
             standing[0] += (" Multi-token-prediction layers are left out, because "
                             "current llama.cpp does not load them by default.")
     if any(m.get("experts") for m in analysis.get("models", [])):
-        standing[0] = standing[0].replace(", or for MoE models.", ".") + (
+        standing[0] += (
             " For a mixture-of-experts model only the routed share of the expert tensors is "
             "counted: a token uses a fixed number of experts in each layer.")
     if analysis.get("peak_read_GBs"):

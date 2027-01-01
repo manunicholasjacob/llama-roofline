@@ -130,8 +130,8 @@ lower bounds instead of printing an impossible ">100% of peak". If you have a re
 number, pass `--peak-bw` and everything tightens.
 
 Bytes-per-token is the model's resident size. That is exact for a dense transformer at
-short context and an overestimate once the KV cache grows large, so treat the result as a
-short-context measurement.
+short context. Once the KV cache grows large it is an underestimate, because the cache is
+read as well, so treat the result as a short-context measurement.
 
 It measures throughput and nothing else. A Q2 model is faster than a Q8 model, and that
 tells you exactly nothing about whether it is still worth using. Quality is a separate

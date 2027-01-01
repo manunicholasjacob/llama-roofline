@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 version up to 0.2.5 counted all the experts as read for every token. A token uses only a few
 of them. Bytes per token were 3.6 to 18.2 times too high in the 22 public files counted for this
 fix. Examples are Qwen3 30B A3B, gpt-oss, Mixtral, Gemma 4 26B A4B, GLM 4.5 Air and DeepSeek.
-Dense models are not affected, and their output has not changed.
+Dense models are not affected, and their figures have not changed.
 
 | command | versions | what was wrong for a MoE model |
 |---|---|---|
@@ -66,6 +66,10 @@ cannot be corrected because the file does not list the tensors.
   dense.
 - Files whose experts are packed to different sizes, such as the chimachima-kaiPTQ ones above,
   get the average over the experts. It is marked as an estimate and not called an upper bound.
+- The caveat about long contexts was backwards, in the reports, the README and the guide.
+  It said that bytes per token is an overestimate once the KV cache grows large. The cache
+  is read on every token and is not counted, so the figure is an underestimate, and a ceiling
+  in tokens per second is too high. No number changes.
 - `report --plot` on results with nothing to draw says so instead of ending in a traceback.
 
 ## [0.2.5] - 2026-12-31

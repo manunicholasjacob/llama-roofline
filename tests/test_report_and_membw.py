@@ -134,6 +134,14 @@ def test_markdown_advice_bullets_are_single_lines():
     assert all(not l.startswith("  ") for l in body.splitlines() if l.strip())
 
 
+def test_the_kv_cache_is_said_to_add_reads():
+    # The cache is read on every token and is not in the count, so the count is too low.
+    for caveat in (report.STANDING_CAVEATS[0], report.STREAMED_CAVEAT,
+                   report.STREAMED_CAVEAT_BEFORE_0_2_5):
+        assert "it is an underestimate, because the cache is read as well" in caveat
+        assert "overestimate" not in caveat
+
+
 def test_standing_caveats_appear_in_both_renderers():
     res = _results(12.0, 14.0)
     text, md = report.render(res), report.render_markdown(res)

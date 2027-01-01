@@ -30,7 +30,7 @@ Token generation is running at 72% of the memory bandwidth this machine can actu
 
 ## Caveats
 
-- bytes-per-token is taken as the model's resident size. That is exact for a dense transformer at short context and an overestimate once the KV cache grows large, or for MoE models.
+- bytes-per-token is taken as the model's resident size. That is exact for a dense transformer at short context. Once the KV cache grows large it is an underestimate, because the cache is read as well, and a ceiling in tok/s is too high.
 - The ceiling is what this machine sustained under a portable microbenchmark, not the spec sheet number. It is a floor on the truth, so the percentages are conservative.
 - Numbers are throughput only. Nothing here measures output quality.
 
