@@ -374,6 +374,12 @@ Or inside a virtual environment, or anywhere `pip` is allowed to install:
 pip install llama-roofline
 ```
 
+Or with conda, from [conda-forge](https://anaconda.org/conda-forge/llama-roofline):
+
+```bash
+conda install -c conda-forge llama-roofline
+```
+
 Python 3.9 or newer, on Linux, macOS or Windows. That pulls in `numpy` and `matplotlib` so
 the tool works end to end on first run.
 
